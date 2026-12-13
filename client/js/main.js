@@ -1435,6 +1435,7 @@
             var item = saved[i];
             if (!item || typeof item.report !== "string") { continue; }
             kept.push({
+                day: storedText(item.day),
                 time: storedText(item.time),
                 source: storedText(item.source),
                 sequenceName: storedText(item.sequenceName),
@@ -1481,6 +1482,21 @@
         return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
     }
 
+    // Local day as YYYY-MM-DD, so a repair on another day is easy to spot.
+    function dayStamp(d) {
+        var now = d || new Date();
+        var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+        return now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());
+    }
+
+    // Show the day only when the repair was not today.
+    function seqLogTimeLabel(entry) {
+        var time = storedText(entry && entry.time);
+        var day = storedText(entry && entry.day);
+        if (!day || day === dayStamp()) { return time; }
+        return time ? (day + " " + time) : day;
+    }
+
     function renderSeqRepairLog() {
         loadSeqRepairLog();
         var list = $("seqRepairLogList");
@@ -1492,7 +1508,7 @@
         var rows = [];
         for (var i = 0; i < seqRepairLog.length; i++) {
             var entry = seqRepairLog[i];
-            rows.push('<li><strong>' + escSeqText(entry.time) + "</strong> · " + escSeqText(entry.source) +
+            rows.push('<li><strong>' + escSeqText(seqLogTimeLabel(entry)) + "</strong> · " + escSeqText(entry.source) +
                 " · " + escSeqText(entry.sequenceName || "—") +
                 '<div class="muted">' + escSeqText(entry.report) + "</div></li>");
         }
@@ -1502,6 +1518,7 @@
     function recordSeqRepair(out, source) {
         loadSeqRepairLog();
         var entry = {
+            day: dayStamp(),
             time: clockStamp(),
             source: source || "อัตโนมัติ",
             sequenceName: out.sequenceName || "",
@@ -2047,6 +2064,8 @@
         renderPanel: renderSeqContextPanel,
         repairLog: {
             clockChange: seqClockChange,
+            day: dayStamp,
+            timeLabel: seqLogTimeLabel,
             report: seqRepairReport,
             record: recordSeqRepair,
             entries: function () { loadSeqRepairLog(); return seqRepairLog; },

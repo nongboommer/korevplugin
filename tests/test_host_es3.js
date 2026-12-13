@@ -910,15 +910,27 @@ function runProjectConsistencyTests() {
     assert.strictEqual(repairLog.entries()[0].sequenceName, "B", "The history must show the newest repair first");
     assert.strictEqual(repairLog.entries()[1].report, "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม");
     assert(/^\d\d:\d\d:\d\d$/.test(repairLog.entries()[0].time), `History time must be HH:MM:SS, got ${repairLog.entries()[0].time}`);
+    const today = repairLog.day();
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(repairLog.entries()[0].day), `History row must keep its day, got ${repairLog.entries()[0].day}`);
+    assert.strictEqual(repairLog.entries()[0].day, today, "A new repair must be dated today");
+    assert.strictEqual(repairLog.timeLabel({ day: today, time: "10:11:12" }), "10:11:12", "A repair from today must show only the time");
+    assert.strictEqual(repairLog.timeLabel({ day: "2026-01-02", time: "10:11:12" }), "2026-01-02 10:11:12", "An older repair must show its day and time");
+    assert.strictEqual(repairLog.timeLabel({ time: "10:11:12" }), "10:11:12", "An old row without a day must still show the time");
+    assert.strictEqual(repairLog.timeLabel({ day: "2026-01-02" }), "2026-01-02", "A row with only a day must show the day");
     for (let i = 0; i < 12; i++) {
         repairLog.record({ sequenceName: "N" + i, appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 60 }, "อัตโนมัติ");
     }
     assert.strictEqual(repairLog.entries().length, 8, "The history must keep only the last 8 repairs");
     assert(repairLog.entries()[0].sequenceName === "N11", "The history must drop the oldest rows");
-    assert(
-        fakeEls.seqRepairLogList.innerHTML.indexOf("N11") >= 0 && fakeEls.seqRepairLogList.innerHTML.indexOf("อัตโนมัติ") >= 0,
-        "The history list must be painted in the Seq tab"
-    );
+    repairLog.clear();
+    repairLog.record({ sequenceName: "วันนี้", appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 60 }, "อัตโนมัติ");
+    repairLog.record({ sequenceName: "วันเก่า", appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 60 }, "อัตโนมัติ");
+    repairLog.entries()[1].day = "2020-01-02";
+    repairLog.render();
+    const logHtml = fakeEls.seqRepairLogList.innerHTML;
+    assert(logHtml.indexOf("2020-01-02 ") >= 0, `The history list must show the day of an older repair, got ${logHtml}`);
+    assert(logHtml.indexOf(today) < 0, `The history list must hide today's day, got ${logHtml}`);
+    assert.strictEqual(logHtml.split("<li>").length - 1, 2, "The history list must paint both rows");
     repairLog.clear();
     assert(fakeEls.seqRepairLogList.innerHTML.indexOf("ยังไม่มีการซ่อม") >= 0, "An empty history must say so");
     // The history must survive closing the panel: save, then load in a fresh panel
@@ -933,6 +945,8 @@ function runProjectConsistencyTests() {
     assert.strictEqual(reloadedLog.length, 1, "A reopened panel must load the saved history");
     assert.strictEqual(reloadedLog[0].report, "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม", `Saved row must keep the report, got ${reloadedLog[0].report}`);
     assert.strictEqual(reloadedLog[0].source, "อัตโนมัติ", "Saved row must keep the source");
+    assert.strictEqual(reloadedLog[0].day, today, "A reopened panel must keep the saved day");
+    assert.strictEqual(JSON.parse(lsStore[repairLog.storageKey])[0].day, today, "The saved row must store its day");
     lsStore[reloadSandbox.SeqPresetCatalog.repairLog.storageKey] = JSON.stringify([
         { time: "01:02:03", source: "อัตโนมัติ", sequenceName: "Bad", report: 42 },
         { time: 9, source: null, sequenceName: 7, report: "Audio Clock 48000 Hz" }
