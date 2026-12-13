@@ -196,6 +196,13 @@
             stack.removeChild(stack.firstChild);
         }
 
+        var actions = [];
+        if (cfg.actions && cfg.actions.length) {
+            actions = cfg.actions;
+        } else if (cfg.actionLabel) {
+            actions = [{ label: cfg.actionLabel, onClick: cfg.onAction }];
+        }
+
         var toast = document.createElement("div");
         toast.className = "glass-toast " + type;
         toast.innerHTML =
@@ -203,7 +210,7 @@
             '<div class="toast-body">' +
                 '<div class="toast-title"></div>' +
                 (cfg.message ? '<div class="toast-msg"></div>' : '') +
-                (cfg.actionLabel ? '<div class="toast-actions"><button type="button" class="btn-xs btn-glass toast-action-btn"></button></div>' : '') +
+                (actions.length ? '<div class="toast-actions"></div>' : '') +
             '</div>' +
             '<button type="button" class="toast-close" title="ปิดแจ้งเตือน">×</button>';
 
@@ -222,12 +229,18 @@
             }, 220);
         }
 
-        if (cfg.actionLabel) {
-            var actBtn = toast.querySelector(".toast-action-btn");
-            actBtn.textContent = cfg.actionLabel;
-            actBtn.addEventListener("click", function () {
-                if (typeof cfg.onAction === "function") { cfg.onAction(); }
-                dismiss();
+        if (actions.length) {
+            var actionWrap = toast.querySelector(".toast-actions");
+            actions.forEach(function (item) {
+                var actBtn = document.createElement("button");
+                actBtn.type = "button";
+                actBtn.className = "btn-xs toast-action-btn " + (item.variant || "btn-glass");
+                actBtn.textContent = item.label || "ตกลง";
+                actBtn.addEventListener("click", function () {
+                    if (typeof item.onClick === "function") { item.onClick(); }
+                    dismiss();
+                });
+                actionWrap.appendChild(actBtn);
             });
         }
         toast.querySelector(".toast-close").addEventListener("click", dismiss);
