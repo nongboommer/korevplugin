@@ -1376,6 +1376,15 @@ $._QOREX = (function () {
         var settings = seq.getSettings();
         var broken = false;
         var prevHz = 0;
+        // Keep the values from before the write, so the panel can undo this repair.
+        var prevW = parseInt(settings.videoFrameWidth, 10) || 0;
+        var prevH = parseInt(settings.videoFrameHeight, 10) || 0;
+        var prevFps = 0;
+        try {
+            if (settings.videoFrameRate && settings.videoFrameRate.seconds > 0) {
+                prevFps = 1.0 / settings.videoFrameRate.seconds;
+            }
+        } catch (prevFpsErr) {}
         try {
             var sr = settings.audioSampleRate;
             if (!sr || typeof sr !== "object" || !(sr.seconds > 0) || sr.seconds >= 0.01) {
@@ -1411,11 +1420,70 @@ $._QOREX = (function () {
             sequenceName: seq.name,
             repaired: broken,
             audioClockStillBroken: stillBroken,
+            previousWidth: prevW,
+            previousHeight: prevH,
+            previousFps: prevFps,
             previousAudioHz: prevHz,
             appliedAudioHz: appliedHz || audioRate,
             keptWidth: after.videoFrameWidth,
             keptHeight: after.videoFrameHeight,
             keptFps: getSequenceFps(seq)
+        });
+    }
+
+    // Put back the size, fps, and audio rate that a repair changed.
+    function restoreSequenceSettings(optionsJson) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var opts = {};
+        try {
+            opts = JSON.parse(optionsJson || "{}");
+        } catch (parseErr) {}
+        var wantName = String(opts.sequenceName || "");
+        if (wantName && String(seq.name || "") !== wantName) {
+            return fail("Sequence ที่เปิดอยู่ ('" + seq.name + "') ไม่ใช่ '" + wantName + "' — เปิด Sequence เดิมก่อนกดย้อนกลับ");
+        }
+        var w = parseInt(opts.width, 10) || 0;
+        var h = parseInt(opts.height, 10) || 0;
+        var fps = parseFloat(opts.fps) || 0;
+        var hz = parseInt(opts.audioSampleRate, 10) || 0;
+        if (!(w > 0) || !(h > 0)) {
+            return fail("ไม่มีค่าขนาดเดิมให้ย้อนกลับ");
+        }
+
+        var s = seq.getSettings();
+        s.videoFrameWidth = w;
+        s.videoFrameHeight = h;
+        if (fps > 0) {
+            setSettingsTimeValue(s, "videoFrameRate", 1.0 / fps);
+        }
+        if (hz > 0) {
+            setSettingsTimeValue(s, "audioSampleRate", 1.0 / hz);
+        }
+        seq.setSettings(s);
+
+        try {
+            var ticks = seq.getPlayerPosition().ticks;
+            seq.setPlayerPosition(ticks);
+        } catch (nudgeErr) {}
+
+        var after = seq.getSettings();
+        var appliedHz = 0;
+        try {
+            if (after.audioSampleRate && typeof after.audioSampleRate === "object" && after.audioSampleRate.seconds > 0 && after.audioSampleRate.seconds < 0.01) {
+                appliedHz = Math.round(1.0 / after.audioSampleRate.seconds);
+            }
+        } catch (hzErr) {}
+
+        return ok({
+            sequenceName: seq.name,
+            width: parseInt(after.videoFrameWidth, 10) || 0,
+            height: parseInt(after.videoFrameHeight, 10) || 0,
+            fps: getSequenceFps(seq),
+            audioSampleRateHz: appliedHz
         });
     }
 
@@ -1431,6 +1499,17 @@ $._QOREX = (function () {
         var targetFps = parseFloat(opts.fps || 60);
         var audioRate = parseInt(opts.audioSampleRate || 48000, 10);
         var rebuildClean = opts.createCleanCopy !== false;
+
+        // Keep the values from before the write, so the panel can undo this repair.
+        var beforeSettings = origSeq.getSettings();
+        var prevW = parseInt(beforeSettings.videoFrameWidth, 10) || 0;
+        var prevH = parseInt(beforeSettings.videoFrameHeight, 10) || 0;
+        var prevFps = 0;
+        try {
+            if (beforeSettings.videoFrameRate && beforeSettings.videoFrameRate.seconds > 0) {
+                prevFps = 1.0 / beforeSettings.videoFrameRate.seconds;
+            }
+        } catch (prevFpsErr) {}
 
         // Collect all clips before touching settings so we can rebuild cleanly if needed
         var snapVideo = [];
@@ -1572,6 +1651,9 @@ $._QOREX = (function () {
             repairedInPlace: true,
             rebuiltCleanSequence: Boolean(cleanSeq),
             sequenceName: cleanSeq ? cleanSeq.name : origSeq.name,
+            previousWidth: prevW,
+            previousHeight: prevH,
+            previousFps: prevFps,
             previousAudioHz: repairMeta.previousAudioHz,
             appliedAudioHz: audioRate,
             restoredClips: restoredClips
@@ -3039,6 +3121,7 @@ $._QOREX = (function () {
         configureSequence2K: configureSequence2K,
         repairActiveSequence: repairActiveSequence,
         repairAudioClockOnly: repairAudioClockOnly,
+        restoreSequenceSettings: restoreSequenceSettings,
         applyReframeKeyframes: applyReframeKeyframes,
         capturePlayheadFrame: capturePlayheadFrame,
         getVideoClipsForTracks: getVideoClipsForTracks,

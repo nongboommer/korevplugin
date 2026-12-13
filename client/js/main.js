@@ -1418,6 +1418,19 @@
         return typeof value === "string" ? value : "";
     }
 
+    function storedSnapshot(value) {
+        if (!value || typeof value !== "object") { return null; }
+        var width = parseInt(value.width, 10) || 0;
+        var height = parseInt(value.height, 10) || 0;
+        if (!(width > 0) || !(height > 0)) { return null; }
+        return {
+            width: width,
+            height: height,
+            fps: parseFloat(value.fps) || 0,
+            audioSampleRate: parseInt(value.audioSampleRate, 10) || 0
+        };
+    }
+
     // Read the saved history once, so it survives closing the panel.
     function loadSeqRepairLog() {
         if (seqRepairLogLoaded) { return; }
@@ -1439,7 +1452,10 @@
                 time: storedText(item.time),
                 source: storedText(item.source),
                 sequenceName: storedText(item.sequenceName),
-                report: item.report
+                report: item.report,
+                before: storedSnapshot(item.before),
+                undone: item.undone === true,
+                rebuiltClean: item.rebuiltClean === true
             });
         }
         seqRepairLog = kept;
@@ -1489,6 +1505,74 @@
         return now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());
     }
 
+    // What the sequence looked like before the repair, so the row can be undone.
+    function seqRepairSnapshot(out) {
+        if (!out) { return null; }
+        // A rebuilt clean sequence cannot be undone onto the original sequence.
+        if (out.rebuiltCleanSequence === true || out.rebuiltClean === true) { return null; }
+        return storedSnapshot({
+            width: out.previousWidth,
+            height: out.previousHeight,
+            fps: out.previousFps,
+            audioSampleRate: out.previousAudioHz
+        });
+    }
+
+    function seqUndoPayload(entry) {
+        var before = entry && entry.before ? storedSnapshot(entry.before) : null;
+        if (!before) { return null; }
+        return {
+            sequenceName: entry.sequenceName || "",
+            width: before.width,
+            height: before.height,
+            fps: before.fps,
+            audioSampleRate: before.audioSampleRate
+        };
+    }
+
+    function canUndoSeqRepair(entry) {
+        if (!entry || !entry.before || entry.undone) { return false; }
+        if (entry.rebuiltClean === true) { return false; }
+        return true;
+    }
+
+    function markSeqRepairUndone(index) {
+        var entry = seqRepairLog[index];
+        if (!entry) { return null; }
+        entry.undone = true;
+        saveSeqRepairLog();
+        renderSeqRepairLog();
+        return entry;
+    }
+
+    function undoSeqRepair(index) {
+        var entry = seqRepairLog[index];
+        var payload = seqUndoPayload(entry);
+        if (!payload) {
+            setFooter("แถวนี้ไม่มีค่าก่อนหน้าให้ย้อนกลับ", true);
+            return;
+        }
+        setFooter("กำลังย้อนกลับ '" + payload.sequenceName + "' เป็น " + payload.width + "×" + payload.height + " @ " +
+            Math.round(payload.fps) + "fps...");
+        global.CepBridge.callHost("restoreSequenceSettings", [payload]).then(function (out) {
+            markSeqRepairUndone(index);
+            var msg = "ย้อนกลับ '" + out.sequenceName + "' เป็น " + out.width + "×" + out.height + " @ " +
+                Math.round(out.fps) + "fps · " + out.audioSampleRateHz + " Hz แล้ว";
+            setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({
+                    type: "success",
+                    title: "ย้อนกลับการซ่อมแล้ว",
+                    message: msg,
+                    durationMs: 7000
+                });
+            }
+            refreshContext();
+        }).catch(function (err) {
+            setFooter(err.message, true);
+        });
+    }
+
     // Show the day only when the repair was not today.
     function seqLogTimeLabel(entry) {
         var time = storedText(entry && entry.time);
@@ -1508,8 +1592,12 @@
         var rows = [];
         for (var i = 0; i < seqRepairLog.length; i++) {
             var entry = seqRepairLog[i];
+            var undoBtn = canUndoSeqRepair(entry)
+                ? ' <button type="button" class="btn-xs btn-glass" data-sequndo="' + i + '">↩ ย้อนกลับ</button>'
+                : (entry.rebuiltClean ? ' <span class="muted">สร้าง Sequence ใหม่แล้ว</span>'
+                    : (entry.undone ? ' <span class="muted">ย้อนกลับแล้ว</span>' : ""));
             rows.push('<li><strong>' + escSeqText(seqLogTimeLabel(entry)) + "</strong> · " + escSeqText(entry.source) +
-                " · " + escSeqText(entry.sequenceName || "—") +
+                " · " + escSeqText(entry.sequenceName || "—") + undoBtn +
                 '<div class="muted">' + escSeqText(entry.report) + "</div></li>");
         }
         list.innerHTML = rows.join("");
@@ -1522,7 +1610,10 @@
             time: clockStamp(),
             source: source || "อัตโนมัติ",
             sequenceName: out.sequenceName || "",
-            report: seqRepairReport(out)
+            report: seqRepairReport(out),
+            before: seqRepairSnapshot(out),
+            undone: false,
+            rebuiltClean: out.rebuiltCleanSequence === true || out.rebuiltClean === true
         };
         seqRepairLog.unshift(entry);
         if (seqRepairLog.length > SEQ_REPAIR_LOG_MAX) { seqRepairLog.length = SEQ_REPAIR_LOG_MAX; }
@@ -1946,6 +2037,14 @@
         if ($("btnClearSeqRepairLog")) {
             $("btnClearSeqRepairLog").addEventListener("click", requestClearSeqRepairLog);
         }
+        if ($("seqRepairLogList")) {
+            $("seqRepairLogList").addEventListener("click", function (ev) {
+                var target = ev && ev.target;
+                var btn = target && target.closest ? target.closest("[data-sequndo]") : null;
+                if (!btn) { return; }
+                undoSeqRepair(parseInt(btn.getAttribute("data-sequndo"), 10));
+            });
+        }
         renderSeqRepairLog();
 
         global.WaveformView.render($("cutWaveformCanvas"), { peaks: [], duration: 1 });
@@ -2064,6 +2163,11 @@
         renderPanel: renderSeqContextPanel,
         repairLog: {
             clockChange: seqClockChange,
+            snapshot: seqRepairSnapshot,
+            undoPayload: seqUndoPayload,
+            canUndo: canUndoSeqRepair,
+            markUndone: markSeqRepairUndone,
+            undo: undoSeqRepair,
             day: dayStamp,
             timeLabel: seqLogTimeLabel,
             report: seqRepairReport,

@@ -648,6 +648,46 @@ function runHostTests() {
     assert.strictEqual(afterClockCtx.data.height, 1080);
     assert.strictEqual(Math.round(afterClockCtx.data.fps), 30);
 
+    // 17c-undo. A repair reports the values from before, and restoreSequenceSettings puts them back
+    env.context.app.project.activeSequence = env.mockSeq;
+    const undoBase = env.mockSeq.getSettings();
+    undoBase.videoFrameWidth = 1920;
+    undoBase.videoFrameHeight = 1080;
+    undoBase.videoFrameRate = { seconds: 1 / 30, ticks: "8467200000" };
+    undoBase.audioSampleRate = 44100;
+    const undoRepair = JSON.parse(api.repairAudioClockOnly(JSON.stringify({ audioSampleRate: 48000 })));
+    assert.strictEqual(undoRepair.ok, true, undoRepair.error);
+    assert.strictEqual(undoRepair.data.previousWidth, 1920, "A repair must report its previous width");
+    assert.strictEqual(undoRepair.data.previousHeight, 1080, "A repair must report its previous height");
+    assert.strictEqual(Math.round(undoRepair.data.previousFps), 30, "A repair must report its previous fps");
+    assert.strictEqual(undoRepair.data.previousAudioHz, 0, "A broken clock has no readable previous rate");
+    const wrongName = JSON.parse(api.restoreSequenceSettings(JSON.stringify({
+        sequenceName: "Other",
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        audioSampleRate: 48000
+    })));
+    assert.strictEqual(wrongName.ok, false, "Undo must refuse a different sequence");
+    const restored = JSON.parse(api.restoreSequenceSettings(JSON.stringify({
+        sequenceName: env.mockSeq.name,
+        width: 1280,
+        height: 720,
+        fps: 24,
+        audioSampleRate: 44100
+    })));
+    assert.strictEqual(restored.ok, true, restored.error);
+    assert.strictEqual(restored.data.width, 1280, "Undo must restore the width");
+    assert.strictEqual(restored.data.height, 720, "Undo must restore the height");
+    assert.strictEqual(Math.round(restored.data.fps), 24, "Undo must restore the fps");
+    assert.strictEqual(restored.data.audioSampleRateHz, 44100, "Undo must restore the audio rate");
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameWidth, 1280);
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameHeight, 720);
+    assert(Math.abs(env.mockSeq.getSettings().videoFrameRate.seconds - (1 / 24)) < 1e-8, "Undo must restore the fps clock");
+    assert(Math.abs(env.mockSeq.getSettings().audioSampleRate.seconds - (1 / 44100)) < 1e-8, "Undo must restore the audio clock");
+    const noSize = JSON.parse(api.restoreSequenceSettings(JSON.stringify({ width: 0, height: 0 })));
+    assert.strictEqual(noSize.ok, false, "Undo without a saved size must fail");
+
     // 17d. Manual repair with "in place" must not create a clean copy or rename the sequence
     env.context.app.project.activeSequence = env.mockSeq;
     const seqCountBefore = env.context.app.project.sequences.numSequences;
@@ -919,6 +959,44 @@ function runProjectConsistencyTests() {
     assert.strictEqual(repairLog.timeLabel({ day: "2026-01-02", time: "10:11:12" }), "2026-01-02 10:11:12", "An older repair must show its day and time");
     assert.strictEqual(repairLog.timeLabel({ time: "10:11:12" }), "10:11:12", "An old row without a day must still show the time");
     assert.strictEqual(repairLog.timeLabel({ day: "2026-01-02" }), "2026-01-02", "A row with only a day must show the day");
+    assert(typeof repairLog.snapshot === "function", "main.js must expose SeqPresetCatalog.repairLog.snapshot");
+    const snap = repairLog.snapshot({ previousWidth: 1920, previousHeight: 1080, previousFps: 30, previousAudioHz: 44100 });
+    assert.strictEqual(snap.width, 1920, "snapshot must keep the previous width");
+    assert.strictEqual(snap.height, 1080, "snapshot must keep the previous height");
+    assert.strictEqual(snap.fps, 30, "snapshot must keep the previous fps");
+    assert.strictEqual(snap.audioSampleRate, 44100, "snapshot must keep the previous audio rate");
+    assert.strictEqual(repairLog.snapshot({ previousWidth: 0, previousHeight: 1080 }), null, "snapshot without a size must be null");
+    assert.strictEqual(repairLog.snapshot({ previousWidth: 1920, previousHeight: 1080, previousFps: 30, previousAudioHz: 44100, rebuiltCleanSequence: true }), null, "snapshot for a rebuilt clean sequence must be null");
+    assert.strictEqual(repairLog.canUndo({ before: snap, rebuiltClean: true }), false, "A rebuilt clean row must not be undoable");
+    const undoEntry = { sequenceName: "Seq", before: snap };
+    assert.strictEqual(repairLog.canUndo(undoEntry), true, "A row with a snapshot must be undoable");
+    assert.strictEqual(repairLog.canUndo({ before: snap, undone: true }), false, "An undone row must not be undoable");
+    const undoPayload = repairLog.undoPayload(undoEntry);
+    assert.strictEqual(undoPayload.sequenceName, "Seq", "undoPayload must keep the sequence name");
+    assert.strictEqual(undoPayload.width, 1920, "undoPayload must carry the width");
+    assert.strictEqual(undoPayload.height, 1080, "undoPayload must carry the height");
+    assert.strictEqual(undoPayload.fps, 30, "undoPayload must carry the fps");
+    assert.strictEqual(undoPayload.audioSampleRate, 44100, "undoPayload must carry the audio rate");
+    assert.strictEqual(repairLog.undoPayload({ sequenceName: "Seq" }), null, "undoPayload without a snapshot must be null");
+    repairLog.clear();
+    repairLog.record({ sequenceName: "Seq", previousAudioHz: 44100, appliedAudioHz: 48000, previousWidth: 1920, previousHeight: 1080, previousFps: 30, keptWidth: 1920, keptHeight: 1080, keptFps: 30, rebuiltCleanSequence: true }, "สร้างสำเนาสะอาด");
+    assert.strictEqual(repairLog.entries()[0].before, null, "A rebuilt clean repair must not keep an undo snapshot");
+    assert.strictEqual(repairLog.entries()[0].rebuiltClean, true, "A rebuilt clean repair must be marked as such");
+    assert.strictEqual(repairLog.canUndo(repairLog.entries()[0]), false, "A rebuilt clean repair must not be undoable");
+    repairLog.clear();
+    repairLog.record({ sequenceName: "Seq", previousAudioHz: 44100, appliedAudioHz: 48000, previousWidth: 1920, previousHeight: 1080, previousFps: 30, keptWidth: 1920, keptHeight: 1080, keptFps: 30 }, "อัตโนมัติ");
+    assert(repairLog.entries()[0].before, "A recorded repair must keep its before snapshot");
+    assert(repairLog.canUndo(repairLog.entries()[0]), "A recorded repair must be undoable");
+    repairLog.markUndone(0);
+    assert.strictEqual(repairLog.entries()[0].undone, true, "markUndone must mark the row");
+    assert.strictEqual(repairLog.canUndo(repairLog.entries()[0]), false, "A marked row must no longer be undoable");
+    repairLog.clear();
+    repairLog.record({ sequenceName: "Seq", previousAudioHz: 44100, appliedAudioHz: 48000, previousWidth: 1920, previousHeight: 1080, previousFps: 30, keptWidth: 1920, keptHeight: 1080, keptFps: 30 }, "อัตโนมัติ");
+    repairLog.render();
+    assert(fakeEls.seqRepairLogList.innerHTML.indexOf('data-sequndo="0"') >= 0, "An undoable row must render an undo button");
+    repairLog.markUndone(0);
+    repairLog.render();
+    assert(fakeEls.seqRepairLogList.innerHTML.indexOf("ย้อนกลับแล้ว") >= 0, "An undone row must show the undone label");
     for (let i = 0; i < 12; i++) {
         repairLog.record({ sequenceName: "N" + i, appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 60 }, "อัตโนมัติ");
     }
@@ -997,6 +1075,8 @@ function runProjectConsistencyTests() {
 
     // Panel repair flow: the in-place choice must only touch the audio clock
     assert(mainJs.includes('callHost("repairAudioClockOnly"'), "In-place repair must call repairAudioClockOnly");
+    assert(mainJs.includes('callHost("restoreSequenceSettings"'), "Undo must call restoreSequenceSettings");
+    assert(/data-sequndo/.test(mainJs), "The history list must render undo buttons");
     assert(
         !/callHost\("repairActiveSequence"[\s\S]{0,400}?createCleanCopy:\s*false/.test(mainJs),
         "repairActiveSequence must never be called with createCleanCopy false"
