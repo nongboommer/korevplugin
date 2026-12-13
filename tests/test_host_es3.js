@@ -803,6 +803,25 @@ function runProjectConsistencyTests() {
         /\$\("seqSetupCurrentInfo"\)\.innerHTML\s*=\s*seqInfoLine\(ctx\)/.test(mainJs),
         "refreshContext must render the Seq info line through seqInfoLine()"
     );
+    // "Use matching preset" button: the panel must pick the preset id of the open sequence
+    assert(typeof catalog.matchedPresetId === "function", "main.js must expose SeqPresetCatalog.matchedPresetId");
+    assert.strictEqual(
+        catalog.matchedPresetId({ width: 2560, height: 1440, fps: 59.94, sequenceName: "FiveM" }),
+        "korev_2k60",
+        "59.94 at 2560x1440 must pick korev_2k60"
+    );
+    assert.strictEqual(catalog.matchedPresetId({ width: 3840, height: 2160, fps: 30 }), "korev_4k30", "4K30 must pick korev_4k30");
+    assert.strictEqual(catalog.matchedPresetId({ width: 1080, height: 1920, fps: 60 }), "korev_vertical60", "Vertical must pick korev_vertical60");
+    assert.strictEqual(catalog.matchedPresetId({ width: 1920, height: 1080, fps: 29.97 }), "korev_1080p30", "29.97 must pick korev_1080p30");
+    assert.strictEqual(catalog.matchedPresetId({ width: 1920, height: 1920, fps: 60 }), "", "A size with no preset must pick nothing");
+    assert.strictEqual(catalog.matchedPresetId({ width: 1920, height: 1080, fps: 50 }), "", "An fps with no preset must pick nothing");
+    assert.strictEqual(catalog.matchedPresetId(null), "", "A missing context must pick nothing");
+    assert.strictEqual(catalog.findMatching({ width: 2560, height: 1440, fps: 60 }).id, "korev_2k60", "findMatching must return the preset id");
+    assert(html.includes('id="btnSeqUseMatchedPreset"'), "Missing \"use matching preset\" button in the Seq tab");
+    assert(
+        /\$\("btnSeqUseMatchedPreset"\)\.addEventListener\("click", useMatchedSeqPreset\)/.test(mainJs),
+        "The button must run useMatchedSeqPreset on click"
+    );
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 48000 }), "48 kHz ปกติ");
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 44100 }), "44 kHz ปกติ");
     assert(

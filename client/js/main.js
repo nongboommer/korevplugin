@@ -1233,10 +1233,61 @@
         for (var i = 0; i < KOREV_SEQ_PRESET_ORDER.length; i++) {
             var preset = KOREV_SEQ_PRESETS[KOREV_SEQ_PRESET_ORDER[i]];
             if (preset && preset.width === width && preset.height === height && fpsMatchesPreset(preset.fps, fps)) {
-                return preset;
+                return {
+                    id: KOREV_SEQ_PRESET_ORDER[i],
+                    label: preset.label,
+                    width: preset.width,
+                    height: preset.height,
+                    fps: preset.fps,
+                    audio: preset.audio
+                };
             }
         }
         return null;
+    }
+
+    // Pick the preset id that matches the open sequence, or "" when none matches.
+    function matchedPresetId(ctx) {
+        var match = findMatchingSeqPreset(ctx);
+        return match ? match.id : "";
+    }
+
+    function selectMatchedSeqPreset(ctx) {
+        var id = matchedPresetId(ctx);
+        var sel = $("selSeqPreset");
+        if (!id) {
+            var missMsg = "Sequence " + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " +
+                Math.round(ctx.fps || 0) + "fps ไม่ตรงกับพรีเซ็ต KoreV ใด — เลือกเองได้ด้านบน";
+            setFooter(missMsg, true);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "warn", title: "ไม่พบพรีเซ็ตที่ตรง", message: missMsg });
+            }
+            return "";
+        }
+        if (sel) { sel.value = id; }
+        global.AppState.update({ seqPreset: id });
+        updateSeqSetupUi();
+        var match = findMatchingSeqPreset(ctx);
+        var okMsg = "เลือกพรีเซ็ต '" + match.label + "' ที่ตรงกับ Sequence นี้แล้ว (ยังไม่แก้ Sequence — กด 'ใช้พรีเซ็ต KoreV' เมื่อพร้อม)";
+        setFooter(okMsg);
+        if (global.GlassUI && global.GlassUI.showToast) {
+            global.GlassUI.showToast({ type: "success", title: "เลือกพรีเซ็ตที่ตรงแล้ว", message: okMsg });
+        }
+        return id;
+    }
+
+    function useMatchedSeqPreset() {
+        var btn = $("btnSeqUseMatchedPreset");
+        if (btn) { btn.disabled = true; }
+        var done = function () { if (btn) { btn.disabled = false; } };
+        global.CepBridge.callHost("getSequenceContext", []).then(function (ctx) {
+            seqContext = ctx;
+            selectMatchedSeqPreset(ctx || {});
+            done();
+        }, function (err) {
+            setFooter(err.message, true);
+            done();
+        });
     }
 
     function seqInfoLine(ctx) {
@@ -1720,6 +1771,9 @@
         if ($("btnRepairSeqClock")) {
             $("btnRepairSeqClock").addEventListener("click", repairSequencePlayback);
         }
+        if ($("btnSeqUseMatchedPreset")) {
+            $("btnSeqUseMatchedPreset").addEventListener("click", useMatchedSeqPreset);
+        }
 
         global.WaveformView.render($("cutWaveformCanvas"), { peaks: [], duration: 1 });
         global.WaveformView.render($("beatWaveformCanvas"), { peaks: [], duration: 1 });
@@ -1832,6 +1886,7 @@
         fpsMatches: fpsMatchesPreset,
         clockLabel: seqClockLabel,
         rawFps: rawFpsLabel,
-        seqLine: seqInfoLine
+        seqLine: seqInfoLine,
+        matchedPresetId: matchedPresetId
     };
 }(window));
