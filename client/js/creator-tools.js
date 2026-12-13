@@ -533,10 +533,33 @@
         renderFastCutUndoLog();
     }
 
+    function findFastCutUndoEntryIndex(clips) {
+        loadFastCutUndoLog();
+        for (var i = 0; i < fastCutUndoLog.length; i++) {
+            if (fastCutUndoLog[i].clips === clips) { return i; }
+        }
+        // Fall back to matching by length + first clip name
+        for (var j = 0; j < fastCutUndoLog.length; j++) {
+            var e = fastCutUndoLog[j];
+            if (e.clips && e.clips.length === (clips ? clips.length : 0) &&
+                (!e.clips.length || !clips.length || e.clips[0].name === clips[0].name)) {
+                return j;
+            }
+        }
+        return -1;
+    }
+
     function undoFastCut() {
         if (!lastFastCutUndoClips || !lastFastCutUndoClips.length) { return; }
         var clips = lastFastCutUndoClips;
         lastFastCutUndoClips = null;
+        // Prefer the persisted entry path so it gets marked undone (no double restore).
+        var idx = findFastCutUndoEntryIndex(clips);
+        if (idx >= 0) {
+            undoFastCutEntry(idx);
+            return;
+        }
+        // Fallback: no persisted entry; restore directly.
         global.CepBridge.callHost("restoreFastCutSpeeds", [{ clips: clips }]).then(function (out) {
             var msg = "ย้อน Fast Cut แล้ว " + out.restoredCount + " คลิป";
             deps.setFooter(msg);
