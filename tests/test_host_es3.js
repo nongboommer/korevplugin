@@ -768,7 +768,7 @@ function runProjectConsistencyTests() {
     // Verify CepBridge handles Windows file:/// URIs and spaces cleanly
     const bridgeCode = fs.readFileSync(path.join(ROOT, "client", "js", "cep-bridge.js"), "utf8");
     const mockWin = {
-        location: { href: "file:///C:/Users/tikwa/OneDrive/Desktop/premier%20pro/client/index.html" },
+        location: { href: "file:///C:/Users/example/CEP%20extensions/QoreXPlugin/client/index.html" },
         __adobe_cep__: { getSystemPath: () => `file:///${ROOT.replace(/\\/g, "/").replace(/ /g, "%20")}` }
     };
     vm.runInNewContext(bridgeCode, { window: mockWin, require, __dirname: path.join(ROOT, "client", "js") });

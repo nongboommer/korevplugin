@@ -330,6 +330,12 @@ def _library_json_path(music_dir: Path) -> Path:
     return music_dir / LIBRARY_FILE_NAME
 
 
+def _resolve_record_path(music_dir: Path, raw: Any) -> Path:
+    """Resolve a stored library path. Relative paths live inside the music folder."""
+    path = Path(str(raw or ""))
+    return path if path.is_absolute() else music_dir / path
+
+
 def _read_library_records(music_dir: Path) -> list[dict[str, Any]]:
     meta_path = _library_json_path(music_dir)
     if not meta_path.exists():
@@ -361,11 +367,11 @@ def scan_music_library(music_dir: str | Path | None = None) -> dict[str, Any]:
     known_paths: set[str] = set()
 
     for rec in records:
-        fp = Path(str(rec.get("file_path") or ""))
+        fp = _resolve_record_path(root, rec.get("file_path"))
         if fp.exists() and fp.is_file():
             known_paths.add(str(fp.resolve()).lower())
             inst_p = str(rec.get("instrumental_path") or "")
-            if inst_p and not Path(inst_p).exists():
+            if inst_p and not _resolve_record_path(root, inst_p).exists():
                 rec["instrumental_path"] = ""
             valid_records.append(rec)
 
@@ -431,9 +437,10 @@ def update_music_library_item(
         if delete_item:
             for key in ("file_path", "instrumental_path"):
                 p_str = str(rec.get(key) or "")
-                if p_str and Path(p_str).exists():
+                target_path = _resolve_record_path(root, p_str)
+                if p_str and target_path.exists():
                     try:
-                        Path(p_str).unlink()
+                        target_path.unlink()
                     except OSError:
                         pass
             continue
@@ -620,7 +627,7 @@ def create_instrumental_for_track(
     updated_item: dict[str, Any] | None = None
     src_resolved = str(src.resolve()).lower()
     for rec in records:
-        rec_path = str(Path(str(rec.get("file_path") or "")).resolve()).lower() if rec.get("file_path") else ""
+        rec_path = str(_resolve_record_path(out_dir, rec.get("file_path")).resolve()).lower() if rec.get("file_path") else ""
         if (item_id and rec.get("id") == item_id) or (rec_path == src_resolved):
             rec["instrumental_path"] = str(inst_out.resolve())
             updated_item = rec
