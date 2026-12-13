@@ -1318,7 +1318,7 @@
             global.GlassUI.showToast({
                 type: "warn",
                 title: "จะซ่อม Sequence อย่างไร?",
-                message: "ซ่อมในที่เดิม = คลิปและชื่อ Sequence ไม่เปลี่ยน · สร้างสำเนาสะอาด = ได้ Sequence ใหม่ clock ใหม่",
+                message: "ซ่อมในที่เดิม = แก้เฉพาะ Audio Clock คงความละเอียด/FPS/คลิปเดิม · สร้างสำเนาสะอาด = ได้ Sequence ใหม่ clock ใหม่",
                 durationMs: 0,
                 actions: [
                     {
@@ -1339,17 +1339,38 @@
 
     function runSequenceRepair(createCleanCopy) {
         var spec = getSeqTargetSpec();
+        if (!createCleanCopy) {
+            setFooter("กำลังซ่อมเฉพาะ Audio Clock ของ Sequence เดิม...");
+            global.CepBridge.callHost("repairAudioClockOnly", [{ audioSampleRate: spec.audio }]).then(function (out) {
+                var msg = out.repaired
+                    ? ("ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz ในที่เดิมแล้ว (คง " + out.keptWidth + "×" + out.keptHeight + " @ " + Math.round(out.keptFps) + "fps)")
+                    : ("Audio Clock ของ '" + out.sequenceName + "' ปกติอยู่แล้ว (" + out.appliedAudioHz + " Hz) — ไม่ได้เปลี่ยนค่าใด");
+                setFooter(msg);
+                if (global.GlassUI && global.GlassUI.showToast) {
+                    global.GlassUI.showToast({
+                        type: "success",
+                        title: "ซ่อม Audio Clock ในที่เดิมแล้ว",
+                        message: msg,
+                        durationMs: 7500
+                    });
+                }
+                seqAutoFix.doneFor = "";
+                refreshContext();
+            }).catch(function (err) {
+                setFooter(err.message, true);
+            });
+            return;
+        }
+
         var opts = {
             width: spec.width,
             height: spec.height,
             fps: spec.fps,
             audioSampleRate: spec.audio,
             sequenceName: $("txtSeqNewName") ? $("txtSeqNewName").value.trim() : "",
-            createCleanCopy: Boolean(createCleanCopy)
+            createCleanCopy: true
         };
-        setFooter(createCleanCopy
-            ? "กำลังซ่อม Audio Clock และสร้าง Sequence สำเนาสะอาด..."
-            : "กำลังซ่อม Audio Clock ของ Sequence เดิม...");
+        setFooter("กำลังซ่อม Audio Clock และสร้าง Sequence สำเนาสะอาด...");
         global.CepBridge.callHost("repairActiveSequence", [opts]).then(function (out) {
             var msg = out.rebuiltCleanSequence
                 ? ("ซ่อมและสร้าง Sequence สะอาด '" + out.sequenceName + "' (" + out.appliedAudioHz + " Hz · ย้ายคลิป " + out.restoredClips + " ชิ้น) แล้ว")

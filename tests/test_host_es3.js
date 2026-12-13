@@ -648,6 +648,29 @@ function runHostTests() {
     assert.strictEqual(afterClockCtx.data.height, 1080);
     assert.strictEqual(Math.round(afterClockCtx.data.fps), 30);
 
+    // 17d. Manual repair with "in place" must not create a clean copy or rename the sequence
+    env.context.app.project.activeSequence = env.mockSeq;
+    const seqCountBefore = env.context.app.project.sequences.numSequences;
+    const nameBefore = env.mockSeq.name;
+    const inPlaceSettings = env.mockSeq.getSettings();
+    inPlaceSettings.audioSampleRate = 44100;
+    const inPlaceRes = JSON.parse(api.repairActiveSequence(JSON.stringify({
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        audioSampleRate: 48000,
+        createCleanCopy: false
+    })));
+    assert.strictEqual(inPlaceRes.ok, true, inPlaceRes.error);
+    assert.strictEqual(inPlaceRes.data.repairedInPlace, true);
+    assert.strictEqual(inPlaceRes.data.rebuiltCleanSequence, false, "In-place repair must not build a clean copy");
+    assert.strictEqual(inPlaceRes.data.sequenceName, nameBefore, "In-place repair must keep the sequence name");
+    assert.strictEqual(env.context.app.project.sequences.numSequences, seqCountBefore, "In-place repair must not add a sequence");
+    assert.strictEqual(typeof env.mockSeq.getSettings().audioSampleRate, "object");
+    assert(Math.abs(env.mockSeq.getSettings().audioSampleRate.seconds - (1 / 48000)) < 1e-8);
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameWidth, 1920);
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameHeight, 1080);
+
     // 18. Free Fire Velocity FX + 9:16 AI Auto-Reframe Keyframes
     env.context.app.project.activeSequence = env.mockSeq;
     for (const ffFx of ["ff_onetap_velocity", "ff_headshot_snap", "ff_icewall_whip", "ff_squad_slowmo"]) {
@@ -727,6 +750,13 @@ function runProjectConsistencyTests() {
     assert(html.includes('<script src="js/subtitles-manager.js"></script>'), "Missing subtitles-manager.js script tag in client/index.html");
     assert(html.includes('<script src="js/job-queue.js"></script>'), "Missing job-queue.js script tag in client/index.html");
     assert(html.includes('<script src="js/perf-manager.js"></script>'), "Missing perf-manager.js script tag in client/index.html");
+
+    // Panel repair flow: the in-place choice must only touch the audio clock
+    assert(mainJs.includes('callHost("repairAudioClockOnly"'), "In-place repair must call repairAudioClockOnly");
+    assert(
+        !/callHost\("repairActiveSequence"[\s\S]{0,400}?createCleanCopy:\s*false/.test(mainJs),
+        "repairActiveSequence must never be called with createCleanCopy false"
+    );
 
     // Verify 2-level Game Workspace -> Sub-Tab hierarchy (FiveM, Free Fire, Subtitles, Music, and Future Games)
     assert(html.includes('class="game-btn active" data-game="fivem"'), "Missing FiveM parent game category button");
