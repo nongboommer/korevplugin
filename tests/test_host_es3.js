@@ -779,6 +779,13 @@ function runProjectConsistencyTests() {
         "A different size must not match"
     );
     assert.strictEqual(catalog.findMatching(null), null, "A missing context must not match");
+    assert.strictEqual(catalog.fpsMatches(60, 59.94), true, "59.94 must match a 60 fps preset");
+    assert.strictEqual(catalog.fpsMatches(30, 29.97), true, "29.97 must match a 30 fps preset");
+    assert.strictEqual(catalog.fpsMatches(60, 50), false, "50 fps must not match a 60 fps preset");
+    const ntscMatch = catalog.findMatching({ width: 2560, height: 1440, fps: 59.94, sequenceName: "Test" });
+    assert(ntscMatch && ntscMatch.label === "KoreV 2K 60fps", "59.94 at 2560x1440 must match KoreV 2K 60fps");
+    const ntsc30Match = catalog.findMatching({ width: 1920, height: 1080, fps: 29.97, sequenceName: "Test" });
+    assert(ntsc30Match && ntsc30Match.label === "KoreV Full HD 30fps", "29.97 at 1920x1080 must match KoreV Full HD 30fps");
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 48000 }), "48 kHz ปกติ");
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 44100 }), "44 kHz ปกติ");
     assert(

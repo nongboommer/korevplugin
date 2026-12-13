@@ -1223,6 +1223,12 @@
         };
     }
 
+    function fpsMatchesPreset(presetFps, seqFps) {
+        if (Math.abs(presetFps - seqFps) < 0.1) { return true; }
+        // NTSC rates come as the 1000/1001 form: 29.97 for 30, 59.94 for 60.
+        return Math.abs((presetFps * 1000 / 1001) - seqFps) < 0.1;
+    }
+
     function findMatchingSeqPreset(ctx) {
         if (!ctx) { return null; }
         var width = Number(ctx.width || 0);
@@ -1231,7 +1237,7 @@
         if (!width || !height || !fps) { return null; }
         for (var i = 0; i < KOREV_SEQ_PRESET_ORDER.length; i++) {
             var preset = KOREV_SEQ_PRESETS[KOREV_SEQ_PRESET_ORDER[i]];
-            if (preset && preset.width === width && preset.height === height && Math.abs(preset.fps - fps) < 0.1) {
+            if (preset && preset.width === width && preset.height === height && fpsMatchesPreset(preset.fps, fps)) {
                 return preset;
             }
         }
@@ -1250,6 +1256,7 @@
         if (!ctx || !ctx.sequenceName) {
             badge.textContent = "ยังไม่พบ Sequence";
             badge.title = "เปิด Sequence ใน Timeline แล้วกด ↻ Sync";
+            badge.className = "chip chip-ai";
             return;
         }
         var dims = (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 0) + "fps";
@@ -1812,6 +1819,7 @@
         order: KOREV_SEQ_PRESET_ORDER,
         defaultId: SEQ_PRESET_DEFAULT,
         findMatching: findMatchingSeqPreset,
+        fpsMatches: fpsMatchesPreset,
         clockLabel: seqClockLabel
     };
 }(window));
