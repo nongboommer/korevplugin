@@ -301,7 +301,7 @@
     function updateFastCutPreview() {
         var box = $("fastCutSummaryBox");
         var spdInput = $("txtFastCutPreviewSpeed");
-        var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
+        var target = Math.max(0.5, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
         var mode = $("selFastCutMode") ? $("selFastCutMode").value : "uniform";
         var keepUnder = Number($("numFastCutKeepUnder") ? $("numFastCutKeepUnder").value : 1.5) || 1.5;
 
@@ -597,7 +597,7 @@
     }
 
     function runFastCutFit() {
-        var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
+        var target = Math.max(0.5, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
         var ripple = $("chkFastCutRipple") ? $("chkFastCutRipple").checked : true;
         var mode = $("selFastCutMode") ? $("selFastCutMode").value : "uniform";
         var keepUnder = Number($("numFastCutKeepUnder") ? $("numFastCutKeepUnder").value : 1.5) || 1.5;

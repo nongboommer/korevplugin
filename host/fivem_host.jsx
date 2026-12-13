@@ -2310,7 +2310,7 @@ $._QOREX = (function () {
             return fail(ctx.err);
         }
         var seq = ctx.seq;
-        var target = Math.max(1.0, Math.min(3600.0, parseFloat(targetSec || 29.0)));
+        var target = Math.max(0.5, Math.min(3600.0, parseFloat(targetSec || 29.0)));
         var opts = JSON.parse(optionsJson || "{}");
         var forceStretch = Boolean(opts.forceStretch);
         var rippleEdit = opts.rippleCloseGaps !== false;
@@ -2463,7 +2463,7 @@ $._QOREX = (function () {
             return fail(ctx.err);
         }
         var seq = ctx.seq;
-        var target = Math.max(1.0, Math.min(3600.0, parseFloat(targetSec || 29.0)));
+        var target = Math.max(0.5, Math.min(3600.0, parseFloat(targetSec || 29.0)));
         var opts = JSON.parse(optionsJson || "{}");
         var threshold = parseFloat(opts.keepUnderSec !== undefined ? opts.keepUnderSec : 1.5);
         if (isNaN(threshold) || threshold < 0) { threshold = 1.5; }
