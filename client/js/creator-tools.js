@@ -394,6 +394,29 @@
         });
     }
 
+    var lastFastCutUndoClips = null;
+
+    function undoFastCut() {
+        if (!lastFastCutUndoClips || !lastFastCutUndoClips.length) {
+            return;
+        }
+        var clips = lastFastCutUndoClips;
+        lastFastCutUndoClips = null;
+        global.CepBridge.callHost("restoreFastCutSpeeds", [{ clips: clips }]).then(function (out) {
+            var msg = "ย้อน Fast Cut แล้ว " + out.restoredCount + " คลิป";
+            deps.setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "success", title: "↩ ย้อนกลับ Fast Cut แล้ว", message: msg });
+            }
+            return refreshFastCutSelection(true);
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "error", title: "ย้อนกลับ Fast Cut ไม่สำเร็จ", message: err.message });
+            }
+        });
+    }
+
     function runFastCutFit() {
         var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
         var ripple = $("chkFastCutRipple") ? $("chkFastCutRipple").checked : true;
@@ -415,12 +438,14 @@
             opts
         ]).then(function (out) {
             if (out.skipped) {
+                lastFastCutUndoClips = null;
                 var skipMsg = "คลิปที่เลือกยาว " + fmtClock(out.originalDuration) + " (ต่ำกว่า " + fmtClock(target) + " อยู่แล้ว)";
                 deps.setFooter(skipMsg);
                 if (global.GlassUI && global.GlassUI.showToast) {
                     global.GlassUI.showToast({ type: "info", title: "ไม่ต้องเร่งความเร็ว", message: skipMsg });
                 }
             } else {
+                lastFastCutUndoClips = (out.undoClips && out.undoClips.length) ? out.undoClips : null;
                 var okMsg;
                 if (out.mode === "per_clip" && out.perClip) {
                     var speeds = out.perClip.map(function (pc) { return pc.name + " " + pc.speedPct + "%"; }).join(", ");
@@ -430,7 +455,11 @@
                 }
                 deps.setFooter(okMsg);
                 if (global.GlassUI && global.GlassUI.showToast) {
-                    global.GlassUI.showToast({ type: "success", title: "⚡ Fast Cut สำเร็จ!", message: okMsg });
+                    var toastOpts = { type: "success", title: "⚡ Fast Cut สำเร็จ!", message: okMsg };
+                    if (lastFastCutUndoClips && lastFastCutUndoClips.length) {
+                        toastOpts.actions = [{ label: "↩ ย้อนกลับ", onClick: undoFastCut }];
+                    }
+                    global.GlassUI.showToast(toastOpts);
                 }
             }
             return refreshFastCutSelection(true);

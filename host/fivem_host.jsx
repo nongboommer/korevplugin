@@ -2414,6 +2414,21 @@ $._QOREX = (function () {
         });
     }
 
+    function _snapshotClipSpeed(it) {
+        var speedMult = 1.0;
+        try {
+            if (it && it.clip) {
+                var trComp = findComponent(it.clip, "Time Remapping");
+                var spdProp = findProperty(trComp, "Speed");
+                if (spdProp && typeof spdProp.getValue === "function") {
+                    var v = parseFloat(spdProp.getValue());
+                    if (!isNaN(v) && v > 0) { speedMult = v / 100.0; }
+                }
+            }
+        } catch (snapErr) {}
+        return speedMult;
+    }
+
     function applyFastCutPerClip(targetSec, optionsJson) {
         var ctx = getActiveSeqOrFail();
         if (ctx.err) {
@@ -2439,6 +2454,33 @@ $._QOREX = (function () {
         if (totalDur <= 0.05) {
             return fail("ความยาวคลิปที่เลือกสั้นเกินไป");
         }
+        // Snapshot each clip's speed before any change, so the apply can be undone.
+        var undoClips = [];
+        for (var u = 0; u < items.length; u++) {
+            var sp = _snapshotClipSpeed(items[u]);
+            // Remember the clip's index inside its track so undo can address it directly.
+            var clipIndex = -1;
+            try {
+                var snapTrackList = (items[u].mediaType === "audio") ? seq.audioTracks : seq.videoTracks;
+                var snapTrack = snapTrackList ? snapTrackList[items[u].trackIndex] : null;
+                if (snapTrack && snapTrack.clips) {
+                    for (var si = 0; si < snapTrack.clips.numItems; si++) {
+                        if (snapTrack.clips[si] === items[u].clip) { clipIndex = si; break; }
+                    }
+                }
+            } catch (idxErr) {}
+            undoClips.push({
+                name: items[u].name,
+                mediaType: items[u].mediaType,
+                trackIndex: items[u].trackIndex,
+                clipIndex: clipIndex,
+                start: items[u].start,
+                end: items[u].end,
+                speedMult: sp,
+                speedPct: Math.round(sp * 1000) / 10
+            });
+        }
+
         if (totalDur <= target) {
             return ok({
                 skipped: true,
@@ -2446,7 +2488,8 @@ $._QOREX = (function () {
                 clipCount: items.length,
                 originalDuration: Math.round(totalDur * 100) / 100,
                 targetDuration: target,
-                perClip: []
+                perClip: [],
+                undoClips: []
             });
         }
 
@@ -2601,7 +2644,158 @@ $._QOREX = (function () {
             originalDuration: Math.round(totalDur * 100) / 100,
             targetDuration: target,
             estimatedDuration: Math.round(estimatedTotal * 100) / 100,
-            perClip: results
+            perClip: results,
+            undoClips: undoClips
+        });
+    }
+
+    // Restore clip speeds captured before a Fast Cut (per-clip or uniform).
+    function restoreFastCutSpeeds(optionsJson) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var opts = {};
+        try {
+            opts = JSON.parse(optionsJson || "{}");
+        } catch (parseErr) {}
+        var clips = opts.clips || opts.undoClips || opts.previousSpeeds || [];
+        if (!clips || clips.length === 0) {
+            return fail("ไม่มีข้อมูลความเร็วเดิมให้ย้อนกลับ");
+        }
+
+        app.enableQE();
+        var qeSeq = qe.project.getActiveSequence();
+        if (!qeSeq) {
+            return fail("ไม่สามารถเข้าถึง QE ActiveSequence สำหรับย้อนความเร็วได้");
+        }
+
+        var sorted = clips.slice().sort(function (a, b) { return (b.start || 0) - (a.start || 0); });
+        var restored = 0;
+        for (var p = 0; p < sorted.length; p++) {
+            var entry = sorted[p];
+            var speedMult = parseFloat(entry.speedMult !== undefined ? entry.speedMult : (entry.speed || 1));
+            if (isNaN(speedMult) || speedMult <= 0) { speedMult = 1.0; }
+            var mediaType = entry.mediaType || "video";
+            var trackIndex = (typeof entry.trackIndex === "number") ? entry.trackIndex : 0;
+
+            // Find the underlying sequence clip so we can reach Time Remapping.
+            var trackList = (mediaType === "audio") ? seq.audioTracks : seq.videoTracks;
+            var track = (trackList && trackList[trackIndex]) ? trackList[trackIndex] : null;
+            var bestClip = null;
+            // Prefer the exact clip index captured before apply.
+            if (track && track.clips && typeof entry.clipIndex === "number" && entry.clipIndex >= 0 && entry.clipIndex < track.clips.numItems) {
+                bestClip = track.clips[entry.clipIndex];
+            }
+            if (!bestClip && track && track.clips) {
+                // Fall back to name match, then closest original start.
+                var candidates = [];
+                for (var ci = 0; ci < track.clips.numItems; ci++) {
+                    var c = track.clips[ci];
+                    if (!c) { continue; }
+                    if (!entry.name || c.name === entry.name) {
+                        candidates.push(c);
+                    }
+                }
+                if (candidates.length === 0) {
+                    for (var ci2 = 0; ci2 < track.clips.numItems; ci2++) {
+                        if (track.clips[ci2]) { candidates.push(track.clips[ci2]); }
+                    }
+                }
+                if (candidates.length > 0) {
+                    bestClip = candidates[0];
+                    var bestDiff = Infinity;
+                    for (var ck = 0; ck < candidates.length; ck++) {
+                        var cd = Math.abs((candidates[ck].start ? candidates[ck].start.seconds : 0) - (entry.start || 0));
+                        if (cd < bestDiff) {
+                            bestDiff = cd;
+                            bestClip = candidates[ck];
+                        }
+                    }
+                }
+            }
+
+            var qeTrack = (mediaType === "audio")
+                ? qeSeq.getAudioTrackAt(trackIndex)
+                : qeSeq.getVideoTrackAt(trackIndex);
+            var bestItem = null;
+            if (qeTrack) {
+                // Prefer the qe item at the same index as the clip.
+                if (typeof entry.clipIndex === "number" && entry.clipIndex >= 0 && entry.clipIndex < qeTrack.numItems) {
+                    var qi0 = qeTrack.getItemAt(entry.clipIndex);
+                    if (qi0) { bestItem = qi0; }
+                }
+                // Verify name; otherwise search by current start of bestClip.
+                if (bestItem && entry.name && bestItem.name !== entry.name) {
+                    bestItem = null;
+                }
+                if (!bestItem) {
+                    var matchStart = bestClip && bestClip.start ? bestClip.start.seconds : (entry.start || 0);
+                    // Prefer exact name match
+                    for (var q = qeTrack.numItems - 1; q >= 0; q--) {
+                        var qi = qeTrack.getItemAt(q);
+                        if (qi && entry.name && qi.name === entry.name) {
+                            bestItem = qi;
+                            break;
+                        }
+                    }
+                    if (!bestItem) {
+                        var bestQDiff = Infinity;
+                        for (var q2 = qeTrack.numItems - 1; q2 >= 0; q2--) {
+                            var qj = qeTrack.getItemAt(q2);
+                            if (qj && qj.start && qj.end) {
+                                var diff = Math.abs(qj.start.secs - matchStart) + Math.abs(qj.end.secs - (bestClip && bestClip.end ? bestClip.end.seconds : (entry.end || 0)));
+                                if (diff < bestQDiff) {
+                                    bestQDiff = diff;
+                                    bestItem = qj;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            var didSet = false;
+            try {
+                if (bestItem && bestItem.setSpeed) {
+                    bestItem.setSpeed(speedMult, "", true, false, false);
+                    didSet = true;
+                }
+            } catch (qeErr) {}
+
+            // Remove speed-ramp keyframes and restore a flat speed on Time Remapping.
+            if (bestClip) {
+                try {
+                    var trComp = findComponent(bestClip, "Time Remapping");
+                    var spdProp = findProperty(trComp, "Speed");
+                    if (spdProp) {
+                        if (typeof spdProp.setTimeVarying === "function") {
+                            spdProp.setTimeVarying(false);
+                        }
+                        if (typeof spdProp.removeAllKeys === "function") {
+                            spdProp.removeAllKeys();
+                        }
+                        if (typeof spdProp.setValue === "function") {
+                            spdProp.setValue(speedMult * 100.0, true);
+                            didSet = true;
+                        }
+                    }
+                } catch (trErr) {}
+            }
+
+            if (didSet) {
+                restored++;
+            }
+        }
+
+        if (restored === 0) {
+            return fail("ไม่สามารถย้อนความเร็วคลิปที่เลือกได้ (ตรวจสอบว่าไม่ได้ Lock Track)");
+        }
+
+        return ok({
+            restoredCount: restored,
+            clipCount: clips.length
         });
     }
 
@@ -3416,6 +3610,7 @@ $._QOREX = (function () {
         getSelectedClipsInfo: getSelectedClipsInfo,
         applyFastCutFitDuration: applyFastCutFitDuration,
         applyFastCutPerClip: applyFastCutPerClip,
+        restoreFastCutSpeeds: restoreFastCutSpeeds,
         attachProxyToMedia: attachProxyToMedia,
         applyCensorBeeps: applyCensorBeeps,
         applyParsedPrfpset: applyParsedPrfpset,

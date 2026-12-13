@@ -479,6 +479,12 @@ function runHostTests() {
     assert.strictEqual(fcPerClipRes.data.mode, "per_clip");
     assert(fcPerClipRes.data.spedUpCount >= 1, "Per-clip Fast Cut should speed up at least one clip");
     assert(Array.isArray(fcPerClipRes.data.perClip), "Per-clip result should include perClip array");
+    assert(Array.isArray(fcPerClipRes.data.undoClips), "Per-clip result should include undoClips array");
+
+    // 11c. Fast Cut undo (restoreFastCutSpeeds) smoke
+    const undoRes = JSON.parse(api.restoreFastCutSpeeds(JSON.stringify({ clips: fcPerClipRes.data.undoClips })));
+    assert.strictEqual(undoRes.ok, true, undoRes.error);
+    assert(undoRes.data.restoredCount >= 1, "Undo should restore at least one clip");
 
     // 12. Parsed .prfpset Injection + Sapphire Native Fallback
     const psetPayload = {
