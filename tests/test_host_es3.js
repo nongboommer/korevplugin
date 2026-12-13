@@ -752,39 +752,50 @@ function runProjectConsistencyTests() {
     assert(html.includes('<script src="js/perf-manager.js"></script>'), "Missing perf-manager.js script tag in client/index.html");
 
     // KoreV preset matching helper in client/js/main.js
-    const fakeEls = {};
-    const fakeEl = (id) => {
-        if (!fakeEls[id]) {
-            fakeEls[id] = {
-                id,
-                textContent: "",
-                innerHTML: "",
-                title: "",
-                className: "",
-                value: "",
-                checked: false,
-                disabled: false,
-                style: {},
-                children: [],
-                add: function (opt) { this.children.push(opt); },
-                setAttribute: () => {},
-                getAttribute: () => null,
+    const lsStore = {};
+    const fakeLocalStorage = {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(lsStore, k) ? lsStore[k] : null),
+        setItem: (k, v) => { lsStore[k] = String(v); },
+        removeItem: (k) => { delete lsStore[k]; }
+    };
+    const makePanelSandbox = () => {
+        const els = {};
+        const sb = {
+            console,
+            document: {
                 addEventListener: () => {},
-                classList: { add: () => {}, remove: () => {}, toggle: () => {}, contains: () => false }
-            };
-        }
-        return fakeEls[id];
+                getElementById: (id) => {
+                    if (!els[id]) {
+                        els[id] = {
+                            id,
+                            textContent: "",
+                            innerHTML: "",
+                            title: "",
+                            className: "",
+                            value: "",
+                            checked: false,
+                            disabled: false,
+                            style: {},
+                            children: [],
+                            add: function (opt) { this.children.push(opt); },
+                            setAttribute: () => {},
+                            getAttribute: () => null,
+                            addEventListener: () => {},
+                            classList: { add: () => {}, remove: () => {}, toggle: () => {}, contains: () => false }
+                        };
+                    }
+                    return els[id];
+                },
+                querySelectorAll: () => []
+            },
+            localStorage: fakeLocalStorage,
+            els
+        };
+        sb.window = sb;
+        return sb;
     };
-    const mainSandbox = {
-        console,
-        document: {
-            addEventListener: () => {},
-            getElementById: (id) => fakeEl(id),
-            querySelectorAll: () => []
-        },
-        localStorage: { getItem: () => null, setItem: () => {} }
-    };
-    mainSandbox.window = mainSandbox;
+    const mainSandbox = makePanelSandbox();
+    const fakeEls = mainSandbox.els;
     vm.runInNewContext(mainJs, mainSandbox);
     const catalog = mainSandbox.SeqPresetCatalog;
     assert(catalog && typeof catalog.findMatching === "function", "main.js must expose SeqPresetCatalog.findMatching");
@@ -864,6 +875,81 @@ function runProjectConsistencyTests() {
     assert(
         /\$\("btnSeqUseMatchedPreset"\)\.addEventListener\("click", useMatchedSeqPreset\)/.test(mainJs),
         "The button must run useMatchedSeqPreset on click"
+    );
+    // Auto clock repair must report what changed, and keep a short history
+    const repairLog = catalog.repairLog;
+    assert(repairLog && typeof repairLog.record === "function", "main.js must expose SeqPresetCatalog.repairLog.record");
+    assert.strictEqual(
+        repairLog.clockChange({ previousAudioHz: 44100, appliedAudioHz: 48000 }),
+        "44100 → 48000 Hz",
+        "A rate change must read 44100 → 48000 Hz"
+    );
+    assert.strictEqual(
+        repairLog.clockChange({ previousAudioHz: 48000, appliedAudioHz: 48000 }),
+        "48000 Hz (แก้ค่าให้เป็น Time object)",
+        "An unchanged rate must say only the Time object was fixed"
+    );
+    assert.strictEqual(repairLog.clockChange({ previousAudioHz: 0, appliedAudioHz: 48000 }), "ตั้งค่า 48000 Hz", "An unknown old rate must say the new rate");
+    assert.strictEqual(
+        repairLog.report({ previousAudioHz: 44100, appliedAudioHz: 48000, keptWidth: 2560, keptHeight: 1440, keptFps: 59.94 }),
+        "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม",
+        "The report must say the change and the kept size and fps"
+    );
+    repairLog.clear();
+    assert.strictEqual(repairLog.entries().length, 0, "Clear must empty the history");
+    repairLog.record({ sequenceName: "FiveM", previousAudioHz: 44100, appliedAudioHz: 48000, keptWidth: 2560, keptHeight: 1440, keptFps: 60 }, "อัตโนมัติ");
+    repairLog.record({ sequenceName: "B", previousAudioHz: 0, appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 30 }, "กดซ่อมเอง");
+    assert.strictEqual(repairLog.entries().length, 2, "Two repairs must give two history rows");
+    assert.strictEqual(repairLog.entries()[0].sequenceName, "B", "The history must show the newest repair first");
+    assert.strictEqual(repairLog.entries()[1].report, "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม");
+    assert(/^\d\d:\d\d:\d\d$/.test(repairLog.entries()[0].time), `History time must be HH:MM:SS, got ${repairLog.entries()[0].time}`);
+    for (let i = 0; i < 12; i++) {
+        repairLog.record({ sequenceName: "N" + i, appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 60 }, "อัตโนมัติ");
+    }
+    assert.strictEqual(repairLog.entries().length, 8, "The history must keep only the last 8 repairs");
+    assert(repairLog.entries()[0].sequenceName === "N11", "The history must drop the oldest rows");
+    assert(
+        fakeEls.seqRepairLogList.innerHTML.indexOf("N11") >= 0 && fakeEls.seqRepairLogList.innerHTML.indexOf("อัตโนมัติ") >= 0,
+        "The history list must be painted in the Seq tab"
+    );
+    repairLog.clear();
+    assert(fakeEls.seqRepairLogList.innerHTML.indexOf("ยังไม่มีการซ่อม") >= 0, "An empty history must say so");
+    // The history must survive closing the panel: save, then load in a fresh panel
+    repairLog.clear();
+    repairLog.record({ sequenceName: "Saved", previousAudioHz: 44100, appliedAudioHz: 48000, keptWidth: 2560, keptHeight: 1440, keptFps: 60 }, "อัตโนมัติ");
+    assert(lsStore[repairLog.storageKey], "A repair must be saved to localStorage");
+    assert.strictEqual(JSON.parse(lsStore[repairLog.storageKey]).length, 1, "Saved history must hold the new row");
+    assert.strictEqual(JSON.parse(lsStore[repairLog.storageKey])[0].sequenceName, "Saved", "Saved row must keep the sequence name");
+    const reloadSandbox = makePanelSandbox();
+    vm.runInNewContext(mainJs, reloadSandbox);
+    const reloadedLog = reloadSandbox.SeqPresetCatalog.repairLog.entries();
+    assert.strictEqual(reloadedLog.length, 1, "A reopened panel must load the saved history");
+    assert.strictEqual(reloadedLog[0].report, "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม", `Saved row must keep the report, got ${reloadedLog[0].report}`);
+    assert.strictEqual(reloadedLog[0].source, "อัตโนมัติ", "Saved row must keep the source");
+    lsStore[reloadSandbox.SeqPresetCatalog.repairLog.storageKey] = "{broken json";
+    const brokenSandbox = makePanelSandbox();
+    vm.runInNewContext(mainJs, brokenSandbox);
+    assert.strictEqual(brokenSandbox.SeqPresetCatalog.repairLog.entries().length, 0, "Broken saved JSON must not crash the panel");
+    const manyRows = [];
+    for (let i = 0; i < 12; i++) {
+        manyRows.push({ time: "00:00:0" + (i % 10), source: "อัตโนมัติ", sequenceName: "Old" + i, report: "Audio Clock 48000 Hz" });
+    }
+    lsStore[reloadSandbox.SeqPresetCatalog.repairLog.storageKey] = JSON.stringify(manyRows);
+    const cappedSandbox = makePanelSandbox();
+    vm.runInNewContext(mainJs, cappedSandbox);
+    assert.strictEqual(cappedSandbox.SeqPresetCatalog.repairLog.entries().length, 8, "Loaded history must keep only the last 8 rows");
+    assert.strictEqual(cappedSandbox.SeqPresetCatalog.repairLog.entries()[0].sequenceName, "Old0", "Loaded history must keep the newest row first");
+    repairLog.clear();
+    assert.strictEqual(lsStore[repairLog.storageKey], "[]", "Clear must save an empty history");
+    assert(html.includes('id="seqRepairLogList"'), "Missing repair history list in the Seq tab");
+    assert(html.includes('id="btnClearSeqRepairLog"'), "Missing repair history clear button in the Seq tab");
+    assert(
+        /recordSeqRepair\(out, "อัตโนมัติ"\)/.test(mainJs),
+        "The auto fix must add a history row"
+    );
+    assert(
+        /if \(out\.repaired\) \{ recordSeqRepair\(out, "กดซ่อมเอง"\); \}/.test(mainJs),
+        "The manual in-place fix must add a history row"
     );
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 48000 }), "48 kHz ปกติ");
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 44100 }), "44 kHz ปกติ");

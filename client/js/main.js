@@ -1404,6 +1404,125 @@
         });
     }
 
+    /* ---------------- AUDIO CLOCK REPAIR LOG ---------------- */
+    var SEQ_REPAIR_LOG_MAX = 8;
+    var SEQ_REPAIR_LOG_KEY = "korev_seq_repair_log";
+    var seqRepairLog = [];
+    var seqRepairLogLoaded = false;
+
+    function seqRepairStorage() {
+        try {
+            return (typeof global.localStorage !== "undefined" && global.localStorage) ? global.localStorage : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Read the saved history once, so it survives closing the panel.
+    function loadSeqRepairLog() {
+        if (seqRepairLogLoaded) { return; }
+        seqRepairLogLoaded = true;
+        var store = seqRepairStorage();
+        if (!store) { return; }
+        var raw = null;
+        try { raw = store.getItem(SEQ_REPAIR_LOG_KEY); } catch (e) { return; }
+        if (!raw) { return; }
+        var saved = null;
+        try { saved = JSON.parse(raw); } catch (e) { saved = null; }
+        if (!saved || typeof saved.length !== "number") { return; }
+        var kept = [];
+        for (var i = 0; i < saved.length && kept.length < SEQ_REPAIR_LOG_MAX; i++) {
+            var item = saved[i];
+            if (!item || typeof item !== "object") { continue; }
+            kept.push({
+                time: String(item.time || ""),
+                source: String(item.source || ""),
+                sequenceName: String(item.sequenceName || ""),
+                report: String(item.report || "")
+            });
+        }
+        seqRepairLog = kept;
+    }
+
+    function saveSeqRepairLog() {
+        var store = seqRepairStorage();
+        if (!store) { return; }
+        try { store.setItem(SEQ_REPAIR_LOG_KEY, JSON.stringify(seqRepairLog)); } catch (e) {}
+    }
+
+    function escSeqText(s) {
+        return String(s === undefined || s === null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    // Say what the clock was before the repair, and what it is now.
+    function seqClockChange(out) {
+        var fromHz = Number((out && out.previousAudioHz) || 0);
+        var toHz = Number((out && out.appliedAudioHz) || 0);
+        if (!toHz) { return "ไม่ทราบความถี่ใหม่"; }
+        if (fromHz > 0 && fromHz !== toHz) { return fromHz + " → " + toHz + " Hz"; }
+        if (fromHz > 0) { return toHz + " Hz (แก้ค่าให้เป็น Time object)"; }
+        return "ตั้งค่า " + toHz + " Hz";
+    }
+
+    function seqKeptLabel(out) {
+        return (out.keptWidth || 0) + "×" + (out.keptHeight || 0) + " @ " + Math.round(out.keptFps || 0) + "fps";
+    }
+
+    // One line: what changed, and what stayed the same.
+    function seqRepairReport(out) {
+        return "Audio Clock " + seqClockChange(out) + " · คง " + seqKeptLabel(out) + " เดิม";
+    }
+
+    function clockStamp(date) {
+        var d = date || new Date();
+        var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+    }
+
+    function renderSeqRepairLog() {
+        loadSeqRepairLog();
+        var list = $("seqRepairLogList");
+        if (!list) { return; }
+        if (seqRepairLog.length === 0) {
+            list.innerHTML = '<li class="muted">ยังไม่มีการซ่อม Audio Clock ในรอบนี้</li>';
+            return;
+        }
+        var rows = [];
+        for (var i = 0; i < seqRepairLog.length; i++) {
+            var entry = seqRepairLog[i];
+            rows.push('<li><strong>' + escSeqText(entry.time) + "</strong> · " + escSeqText(entry.source) +
+                " · " + escSeqText(entry.sequenceName || "—") +
+                '<div class="muted">' + escSeqText(entry.report) + "</div></li>");
+        }
+        list.innerHTML = rows.join("");
+    }
+
+    function recordSeqRepair(out, source) {
+        loadSeqRepairLog();
+        var entry = {
+            time: clockStamp(),
+            source: source || "อัตโนมัติ",
+            sequenceName: out.sequenceName || "",
+            report: seqRepairReport(out)
+        };
+        seqRepairLog.unshift(entry);
+        if (seqRepairLog.length > SEQ_REPAIR_LOG_MAX) { seqRepairLog.length = SEQ_REPAIR_LOG_MAX; }
+        saveSeqRepairLog();
+        renderSeqRepairLog();
+        return entry;
+    }
+
+    function clearSeqRepairLog() {
+        seqRepairLog = [];
+        seqRepairLogLoaded = true;
+        saveSeqRepairLog();
+        renderSeqRepairLog();
+        setFooter("ล้างประวัติการซ่อม Audio Clock แล้ว");
+    }
+
     function runAutoFixSequence(seqKey) {
         var spec = getSeqTargetSpec();
         seqAutoFix.busy = true;
@@ -1414,8 +1533,9 @@
             audioSampleRate: spec.audio
         }]).then(function (out) {
             seqAutoFix.busy = false;
-            var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz แล้ว (คง " +
-                out.keptWidth + "×" + out.keptHeight + " @ " + Math.round(out.keptFps) + "fps · ไม่ได้สร้าง Sequence ใหม่)";
+            recordSeqRepair(out, "อัตโนมัติ");
+            var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' แล้ว — " + seqRepairReport(out) +
+                " · ไม่ได้สร้าง Sequence ใหม่";
             setFooter(msg);
             if (global.GlassUI && global.GlassUI.showToast) {
                 global.GlassUI.showToast({
@@ -1462,8 +1582,9 @@
         if (!createCleanCopy) {
             setFooter("กำลังซ่อมเฉพาะ Audio Clock ของ Sequence เดิม...");
             global.CepBridge.callHost("repairAudioClockOnly", [{ audioSampleRate: spec.audio }]).then(function (out) {
+                if (out.repaired) { recordSeqRepair(out, "กดซ่อมเอง"); }
                 var msg = out.repaired
-                    ? ("ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz ในที่เดิมแล้ว (คง " + out.keptWidth + "×" + out.keptHeight + " @ " + Math.round(out.keptFps) + "fps)")
+                    ? ("ซ่อม Audio Clock ของ '" + out.sequenceName + "' ในที่เดิมแล้ว — " + seqRepairReport(out))
                     : ("Audio Clock ของ '" + out.sequenceName + "' ปกติอยู่แล้ว (" + out.appliedAudioHz + " Hz) — ไม่ได้เปลี่ยนค่าใด");
                 setFooter(msg);
                 if (global.GlassUI && global.GlassUI.showToast) {
@@ -1784,6 +1905,10 @@
         if ($("btnSeqUseMatchedPreset")) {
             $("btnSeqUseMatchedPreset").addEventListener("click", useMatchedSeqPreset);
         }
+        if ($("btnClearSeqRepairLog")) {
+            $("btnClearSeqRepairLog").addEventListener("click", clearSeqRepairLog);
+        }
+        renderSeqRepairLog();
 
         global.WaveformView.render($("cutWaveformCanvas"), { peaks: [], duration: 1 });
         global.WaveformView.render($("beatWaveformCanvas"), { peaks: [], duration: 1 });
@@ -1898,6 +2023,17 @@
         rawFps: rawFpsLabel,
         seqLine: seqInfoLine,
         matchedPresetId: matchedPresetId,
-        renderPanel: renderSeqContextPanel
+        renderPanel: renderSeqContextPanel,
+        repairLog: {
+            clockChange: seqClockChange,
+            report: seqRepairReport,
+            record: recordSeqRepair,
+            entries: function () { loadSeqRepairLog(); return seqRepairLog; },
+            load: loadSeqRepairLog,
+            save: saveSeqRepairLog,
+            storageKey: SEQ_REPAIR_LOG_KEY,
+            render: renderSeqRepairLog,
+            clear: clearSeqRepairLog
+        }
     };
 }(window));
