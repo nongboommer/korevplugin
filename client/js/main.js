@@ -107,7 +107,7 @@
                     : ((ctx.audioSampleRateHz || 48000) + " Hz");
                 $("seqSetupCurrentInfo").innerHTML =
                     "<span>Sequence: <strong>" + (ctx.sequenceName || "—") + "</strong></span>" +
-                    "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps · " + hzLabel + "</span>";
+                    "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps (ดิบ " + rawFpsLabel(ctx) + ") · " + hzLabel + "</span>";
             }
             renderSeqMatchBadge(ctx);
             if (ctx.audioClockInvalid) {
