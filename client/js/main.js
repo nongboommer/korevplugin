@@ -300,9 +300,16 @@
         $("lblDuckDb").textContent = st.sfxDuckDb;
         renderSeqPresetOptions();
         if ($("selSeqPreset")) {
-            $("selSeqPreset").value = KOREV_SEQ_PRESETS[st.seqPreset] ? st.seqPreset : SEQ_PRESET_DEFAULT;
+            var presetId = st.seqPreset === "custom" ? "custom" : (KOREV_SEQ_PRESETS[st.seqPreset] ? st.seqPreset : SEQ_PRESET_DEFAULT);
+            $("selSeqPreset").value = presetId;
         }
         if ($("chkSeqAutoFix")) { $("chkSeqAutoFix").checked = st.seqAutoFix !== false; }
+        if ($("chkCompactPanel")) { $("chkCompactPanel").checked = Boolean(st.compactPanel); }
+        document.body.classList.toggle("compact-panel", Boolean(st.compactPanel));
+        if ($("txtSeqCustomWidth")) { $("txtSeqCustomWidth").value = st.seqCustomWidth || 2560; }
+        if ($("txtSeqCustomHeight")) { $("txtSeqCustomHeight").value = st.seqCustomHeight || 1440; }
+        if ($("txtSeqCustomFps")) { $("txtSeqCustomFps").value = st.seqCustomFps || 60; }
+        if ($("txtSeqCustomAudio")) { $("txtSeqCustomAudio").value = st.seqCustomAudio || 48000; }
         if ($("selSeqApplyMode")) { $("selSeqApplyMode").value = st.seqApplyMode || "apply_current"; }
         if ($("selSeqScaleMode")) { $("selSeqScaleMode").value = st.seqScaleMode || "fit_1080_to_2k"; }
         updateSeqSetupUi();
@@ -641,6 +648,12 @@
         });
     }
 
+    function clearHighlightMarkers() {
+        global.CepBridge.callHost("clearMarkersByPrefix", ["[QX-HL]"]).then(function (out) {
+            setFooter("ลบ Highlight Markers แล้ว (" + out.removed + " จุด)");
+        }).catch(function (err) { setFooter(err.message, true); });
+    }
+
     /* ---------------- TAB 2: FX & MOGRT ---------------- */
     function bindFxTab() {
         document.querySelectorAll(".fx-btn[data-fx]").forEach(function (btn) {
@@ -815,6 +828,12 @@
         });
     }
 
+    function clearBeatMarkers() {
+        global.CepBridge.callHost("clearMarkersByPrefix", ["[QX-Beat]"]).then(function (out) {
+            setFooter("ลบ Beat Markers แล้ว (" + out.removed + " จุด)");
+        }).catch(function (err) { setFooter(err.message, true); });
+    }
+
     /* ---------------- TAB 4: THAI SUBTITLE ---------------- */
     function renderGlossaryTags() {
         var st = global.AppState.get();
@@ -869,6 +888,7 @@
             lastSubResult = res.data;
             if (lastSubResult && Array.isArray(lastSubResult.cues)) {
                 lastSubResult.cues = normalizeSubtitleCues(lastSubResult.cues);
+                lastSubResult.cues = dedupeSubtitleCues(lastSubResult.cues);
             }
             renderSubReview(res.data, src);
             if (global.SubtitlesManager && global.SubtitlesManager.setExternalCues) {
@@ -1198,17 +1218,30 @@
                 id
             ));
         });
-        sel.value = KOREV_SEQ_PRESETS[prev] ? prev : SEQ_PRESET_DEFAULT;
+        sel.add(new Option("Custom — ค่าที่กำหนดเอง", "custom"));
+        sel.value = (KOREV_SEQ_PRESETS[prev] || prev === "custom") ? prev : SEQ_PRESET_DEFAULT;
     }
 
     function getSeqPresetId() {
         var sel = $("selSeqPreset");
         var id = sel ? sel.value : "";
+        if (id === "custom") { return "custom"; }
         return KOREV_SEQ_PRESETS[id] ? id : SEQ_PRESET_DEFAULT;
     }
 
     function getSeqTargetSpec() {
         var id = getSeqPresetId();
+        if (id === "custom") {
+            var st = global.AppState.get();
+            return {
+                id: "custom",
+                label: "Custom",
+                width: Number(st.seqCustomWidth || 2560),
+                height: Number(st.seqCustomHeight || 1440),
+                fps: Number(st.seqCustomFps || 60),
+                audio: Number(st.seqCustomAudio || 48000)
+            };
+        }
         var preset = KOREV_SEQ_PRESETS[id];
         return {
             id: id,
@@ -1690,6 +1723,23 @@
         return out;
     }
 
+    function dedupeSubtitleCues(cues) {
+        if (!Array.isArray(cues)) { return []; }
+        var out = [];
+        var lastText = "";
+        for (var i = 0; i < cues.length; i++) {
+            var c = cues[i];
+            var txt = String(c && c.text ? c.text : "").trim().toLowerCase();
+            if (txt && txt === lastText && out.length > 0) {
+                var prev = out[out.length - 1];
+                if (Math.abs((prev.end || 0) - (c.start || 0)) < 0.05) { continue; }
+            }
+            out.push(c);
+            lastText = txt;
+        }
+        return out;
+    }
+
     function undoLastSeqRepair() {
         for (var i = 0; i < seqRepairLog.length; i++) {
             if (canUndoSeqRepair(seqRepairLog[i])) {
@@ -1777,6 +1827,28 @@
         return outPath;
     }
 
+    function previewSeqRepair() {
+        global.CepBridge.callHost("previewSequenceRepair", [{}]).then(function (out) {
+            var msg = "Sequence '" + out.sequenceName + "': " + out.width + "×" + out.height + " @ " + Math.round(out.fps) + "fps, Audio " + (out.audioSampleRateHz || 0) + " Hz";
+            if (out.audioClockInvalid) {
+                msg += " — พบ Audio Clock ผิดปกติ (กดซ่อมได้)";
+            } else {
+                msg += " — Audio Clock ปกติ";
+            }
+            setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({
+                    type: out.audioClockInvalid ? "warn" : "info",
+                    title: "ตรวจ Sequence",
+                    message: msg,
+                    durationMs: 7000
+                });
+            }
+        }).catch(function (err) {
+            setFooter(err.message, true);
+        });
+    }
+
     function runAutoFixSequence(seqKey) {
         var spec = getSeqTargetSpec();
         seqAutoFix.busy = true;
@@ -1789,6 +1861,7 @@
             seqAutoFix.busy = false;
             if (out.repaired) { recordSeqRepair(out, "อัตโนมัติ"); }
             var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' แล้ว — " + seqRepairReport(out) +
+                " · เหตุผล: " + (out.reason || "Audio Clock ผิดปกติ") +
                 " · ไม่ได้สร้าง Sequence ใหม่";
             setFooter(msg);
             if (global.GlassUI && global.GlassUI.showToast) {
@@ -2016,9 +2089,11 @@
         $("btnApplyCut").addEventListener("click", applyVadToTimeline);
         $("btnScanHighlights").addEventListener("click", runHighlightScan);
         $("btnPlaceHighlightMarkers").addEventListener("click", placeHighlightMarkers);
+        if ($("btnClearHighlightMarkers")) { $("btnClearHighlightMarkers").addEventListener("click", clearHighlightMarkers); }
 
         $("btnAnalyzeBeat").addEventListener("click", runBeatAnalyze);
         $("btnPlaceBeatMarkers").addEventListener("click", placeBeatMarkers);
+        if ($("btnClearBeatMarkers")) { $("btnClearBeatMarkers").addEventListener("click", clearBeatMarkers); }
         $("btnBeatApplyPreset").addEventListener("click", function () {
             if (!lastBeatResult || !global.PrfpsetBrowser) { return; }
             global.PrfpsetBrowser.getSelectedPresetDetail().then(function (detail) {
@@ -2137,6 +2212,24 @@
                 if ($("chkSeqAutoFix").checked) { seqAutoFix.doneFor = ""; }
             });
         }
+        if ($("chkCompactPanel")) {
+            $("chkCompactPanel").addEventListener("change", function () {
+                global.AppState.update({ compactPanel: $("chkCompactPanel").checked });
+                document.body.classList.toggle("compact-panel", $("chkCompactPanel").checked);
+            });
+        }
+        ["txtSeqCustomWidth", "txtSeqCustomHeight", "txtSeqCustomFps", "txtSeqCustomAudio"].forEach(function (id) {
+            var el = $(id);
+            if (!el) { return; }
+            el.addEventListener("change", function () {
+                var patch = {};
+                if (id === "txtSeqCustomWidth") { patch.seqCustomWidth = Number(el.value) || 2560; }
+                if (id === "txtSeqCustomHeight") { patch.seqCustomHeight = Number(el.value) || 1440; }
+                if (id === "txtSeqCustomFps") { patch.seqCustomFps = Number(el.value) || 60; }
+                if (id === "txtSeqCustomAudio") { patch.seqCustomAudio = Number(el.value) || 48000; }
+                global.AppState.update(patch);
+            });
+        });
         if ($("selSeqApplyMode")) {
             $("selSeqApplyMode").addEventListener("change", function () {
                 global.AppState.update({ seqApplyMode: $("selSeqApplyMode").value });
@@ -2155,6 +2248,9 @@
         }
         if ($("btnRepairSeqClock")) {
             $("btnRepairSeqClock").addEventListener("click", repairSequencePlayback);
+        }
+        if ($("btnPreviewSeqRepair")) {
+            $("btnPreviewSeqRepair").addEventListener("click", previewSeqRepair);
         }
         if ($("btnSeqUseMatchedPreset")) {
             $("btnSeqUseMatchedPreset").addEventListener("click", useMatchedSeqPreset);

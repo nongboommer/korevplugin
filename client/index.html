@@ -350,6 +350,7 @@
                     <div class="btn-row">
                         <button id="btnScanHighlights" class="btn-primary">Scan Highlights</button>
                         <button id="btnPlaceHighlightMarkers" class="btn-accent" disabled>ปัก Highlight Markers</button>
+                        <button id="btnClearHighlightMarkers" class="btn-ghost" style="margin-left:6px;">ลบ Highlight Markers</button>
                     </div>
                     <div id="hlReviewList" class="review-list">
                         <div class="empty-state">ยังไม่มี Highlight — สแกนเพื่อแยกสี Kill (แดง) / ฮา-กรี๊ด (เหลือง) / บทพูดเด็ด (เขียว)</div>
@@ -744,6 +745,7 @@
                     <div class="btn-row">
                         <button id="btnAnalyzeBeat" class="btn-primary">Analyze Music Beats</button>
                         <button id="btnPlaceBeatMarkers" class="btn-accent" disabled>ปัก Beat Markers (Tick-Exact)</button>
+                        <button id="btnClearBeatMarkers" class="btn-ghost" style="margin-left:6px;">ลบ Beat Markers</button>
                         <button id="btnBeatApplyPreset" class="btn-ghost" disabled>⚡ ใส่พรีเซ็ตที่เลือกลงจุด Drop</button>
                     </div>
                     <canvas id="beatWaveformCanvas" class="waveform-canvas"></canvas>
@@ -937,11 +939,22 @@
                         <input id="chkSeqAutoFix" type="checkbox" checked />
                         <span>ซ่อม Audio Clock อัตโนมัติเมื่อพบค่าเพี้ยน (ไม่เปลี่ยนความละเอียด/FPS เดิม)</span>
                     </label>
+                    <label class="chk">
+                        <input id="chkCompactPanel" type="checkbox" />
+                        <span>โหมดแคบ (ซ่อนป้าย/ลดขนาดแท็บ)</span>
+                    </label>
+                    <div class="field-row" style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <label class="field" style="flex:1;min-width:80px;"><span>Custom W</span><input id="txtSeqCustomWidth" type="number" value="2560" /></label>
+                        <label class="field" style="flex:1;min-width:80px;"><span>Custom H</span><input id="txtSeqCustomHeight" type="number" value="1440" /></label>
+                        <label class="field" style="flex:1;min-width:80px;"><span>Custom FPS</span><input id="txtSeqCustomFps" type="number" value="60" /></label>
+                        <label class="field" style="flex:1;min-width:80px;"><span>Custom Hz</span><input id="txtSeqCustomAudio" type="number" value="48000" /></label>
+                    </div>
                     <div class="btn-row">
                         <button type="button" id="btnApplySeq2K" class="btn-primary" style="flex:1;">⚡ ใช้พรีเซ็ต KoreV</button>
                         <button type="button" id="btnScaleClips2K" class="btn-ghost">📐 ปรับ Scale คลิปอย่างเดียว</button>
                     </div>
                     <button type="button" id="btnRepairSeqClock" class="btn-accent full-w" style="margin-top:8px;">🔧 ซ่อม Sequence ค้าง (ถามก่อน: ซ่อมในที่เดิม หรือสร้างสำเนาสะอาด)</button>
+                    <button type="button" id="btnPreviewSeqRepair" class="btn-ghost full-w" style="margin-top:6px;">🔍 ตรวจสถานะ Sequence (Dry-run)</button>
                     <div style="margin-top:12px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                             <span class="muted" style="font-size:12px;">ประวัติการซ่อม Audio Clock</span>

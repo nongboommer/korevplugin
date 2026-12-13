@@ -400,6 +400,27 @@ $._QOREX = (function () {
         return ok({ created: created });
     }
 
+    function clearMarkersByPrefix(prefix) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var markerColl = seq.markers;
+        var toDelete = [];
+        var m = markerColl.getFirstMarker();
+        while (m) {
+            if (!prefix || (m.name && m.name.indexOf(prefix) === 0)) {
+                toDelete.push(m);
+            }
+            m = markerColl.getNextMarker(m);
+        }
+        for (var d = 0; d < toDelete.length; d++) {
+            markerColl.deleteMarker(toDelete[d]);
+        }
+        return ok({ removed: toDelete.length });
+    }
+
     function applyAutoCutRipple(cutSegmentsJson, optionsJson) {
         var ctx = getActiveSeqOrFail();
         if (ctx.err) {
@@ -1432,7 +1453,8 @@ $._QOREX = (function () {
             appliedAudioHz: appliedHz || audioRate,
             keptWidth: after.videoFrameWidth,
             keptHeight: after.videoFrameHeight,
-            keptFps: getSequenceFps(seq)
+            keptFps: getSequenceFps(seq),
+            reason: broken ? "Audio Sample Rate ไม่ใช่ Time object หรือค่าเพี้ยน" : "Audio Clock ปกติ"
         });
     }
 
@@ -1521,6 +1543,40 @@ $._QOREX = (function () {
             info.activeSequenceError = String(e);
         }
         return ok(info);
+    }
+
+    function previewSequenceRepair(optionsJson) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var settings = seq.getSettings();
+        var fps = getSequenceFps(seq);
+        var broken = false;
+        var audioHz = 0;
+        try {
+            var sr = settings.audioSampleRate;
+            if (!sr || typeof sr !== "object" || !(sr.seconds > 0) || sr.seconds >= 0.01) {
+                broken = true;
+            } else {
+                audioHz = Math.round(1.0 / sr.seconds);
+            }
+        } catch (e) {
+            broken = true;
+        }
+        var issues = [];
+        if (broken) { issues.push("Audio Clock ผิดปกติ (อาจกด Play ไม่ขยับ)"); }
+        return ok({
+            sequenceName: seq.name,
+            width: parseInt(settings.videoFrameWidth, 10) || 0,
+            height: parseInt(settings.videoFrameHeight, 10) || 0,
+            fps: fps,
+            audioSampleRateHz: audioHz,
+            audioClockInvalid: broken,
+            issues: issues,
+            wouldChange: broken
+        });
     }
 
     function repairActiveSequence(optionsJson) {
@@ -3146,6 +3202,7 @@ $._QOREX = (function () {
         preflightCheck: preflightCheck,
         seekPlayhead: seekPlayhead,
         placeMarkers: placeMarkers,
+        clearMarkersByPrefix: clearMarkersByPrefix,
         applyAutoCutRipple: applyAutoCutRipple,
         applyFiveMFx: applyFiveMFx,
         importMogrtAtPlayhead: importMogrtAtPlayhead,
@@ -3159,6 +3216,7 @@ $._QOREX = (function () {
         repairAudioClockOnly: repairAudioClockOnly,
         restoreSequenceSettings: restoreSequenceSettings,
         getDiagnostics: getDiagnostics,
+        previewSequenceRepair: previewSequenceRepair,
         applyReframeKeyframes: applyReframeKeyframes,
         capturePlayheadFrame: capturePlayheadFrame,
         getVideoClipsForTracks: getVideoClipsForTracks,

@@ -790,6 +790,13 @@ html, body {
     .game-btn { padding: 4px 8px; font-size: 10.5px; gap: 4px; }
 }
 
+/* User-chosen compact panel mode */
+.compact-panel .nav-tier-label { display: none; }
+.compact-panel .game-pill-badge,
+.compact-panel .game-pill-soon { display: none; }
+.compact-panel .game-bar { gap: 4px; padding: 2px 1px 4px; }
+.compact-panel .game-btn { padding: 4px 8px; font-size: 10.5px; gap: 4px; }
+
 .music-audio-player {
     width: 100%;
     height: 34px;

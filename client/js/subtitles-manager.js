@@ -61,6 +61,23 @@
         return out;
     }
 
+    function dedupeSubtitleCues(cues) {
+        if (!Array.isArray(cues)) { return []; }
+        var out = [];
+        var lastText = "";
+        for (var i = 0; i < cues.length; i++) {
+            var c = cues[i];
+            var txt = String(c && c.text ? c.text : "").trim().toLowerCase();
+            if (txt && txt === lastText && out.length > 0) {
+                var prev = out[out.length - 1];
+                if (Math.abs((prev.end || 0) - (c.start || 0)) < 0.05) { continue; }
+            }
+            out.push(c);
+            lastText = txt;
+        }
+        return out;
+    }
+
     function fmtTime(sec) {
         var s = Math.max(0, Number(sec || 0));
         var m = Math.floor(s / 60);
@@ -342,6 +359,7 @@
         data = data || {};
         if (!Array.isArray(data.cues)) { data.cues = []; }
         data.cues = normalizeSubtitleCues(data.cues);
+        data.cues = dedupeSubtitleCues(data.cues);
         lastSubResult = data;
         renderCueReview();
         deps.onSubtitlesUpdated(data);

@@ -283,6 +283,18 @@ def build_popup_cues(
 
     # Drop empty cues so downstream SRT/MOGRT placement never receives blank lines
     cues = [c for c in cues if str(c.get("text", "")).strip()]
+    # Drop consecutive duplicate cues (common Whisper hallucination)
+    deduped = []
+    last_text = ""
+    for c in cues:
+        txt = str(c.get("text", "")).strip().lower()
+        if txt and txt == last_text and deduped:
+            prev = deduped[-1]
+            if abs(float(prev.get("end", 0)) - float(c.get("start", 0))) < 0.05:
+                continue
+        deduped.append(c)
+        last_text = txt
+    cues = deduped
 
     # Guarantee zero overlap between consecutive cues for clean MOGRT / SRT placement
     for i in range(len(cues) - 1):
