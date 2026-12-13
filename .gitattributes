@@ -1,0 +1,27 @@
+# Keep line endings stable for every checkout and every OS.
+# Git stores text as LF and checks out as LF, so diffs do not churn.
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF so PowerShell and cmd.exe run them safely.
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never convert or diff as text.
+*.exe binary
+*.dll binary
+*.wav binary
+*.mp3 binary
+*.mp4 binary
+*.mov binary
+*.avi binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.prfpset binary
+*.mogrt binary

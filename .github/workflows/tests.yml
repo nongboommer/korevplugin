@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: Host / ES3 tests (npm run test:host)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run host tests
+        run: npm run test:host
+
+  ai-tests:
+    name: AI engine tests (npm run test:ai)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          # pyproject.toml requires-python = ">=3.11,<3.13"
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ai-engine/requirements.txt
+
+      - name: Install FFmpeg
+        # bin/*.exe is git-ignored, so tests use the FFmpeg from PATH.
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Install test dependencies
+        # Heavy runtimes (torch, faster-whisper, silero-vad, demucs) are loaded
+        # lazily with fallbacks, so the suite only needs these packages.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy scipy soundfile opencv-python requests rapidfuzz pythainlp
+
+      - name: Run AI engine tests
+        run: npm run test:ai
