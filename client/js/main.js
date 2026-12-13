@@ -99,12 +99,7 @@
         refreshEngineStatus();
         global.CepBridge.callHost("getSequenceContext", []).then(function (ctx) {
             seqContext = ctx;
-            $("seqName").textContent = ctx.sequenceName || "No Sequence";
-            $("seqMeta").textContent = (ctx.width || 2560) + "x" + (ctx.height || 1440) + " @ " + Math.round(ctx.fps || 60) + "fps";
-            if ($("seqSetupCurrentInfo")) {
-                $("seqSetupCurrentInfo").innerHTML = seqInfoLine(ctx);
-            }
-            renderSeqMatchBadge(ctx);
+            renderSeqContextPanel(ctx);
             if (ctx.audioClockInvalid) {
                 var autoFixOn = global.AppState.get().seqAutoFix !== false;
                 var seqKey = String(ctx.sequenceID || ctx.sequenceName || "");
@@ -1246,6 +1241,20 @@
         return null;
     }
 
+    // Paint the Seq tab header, the sequence info line and the badge from one host context.
+    function renderSeqContextPanel(ctx) {
+        var nameEl = $("seqName");
+        if (nameEl) { nameEl.textContent = ctx.sequenceName || "No Sequence"; }
+        var metaEl = $("seqMeta");
+        if (metaEl) {
+            metaEl.textContent = (ctx.width || 2560) + "x" + (ctx.height || 1440) + " @ " + Math.round(ctx.fps || 60) + "fps";
+        }
+        if ($("seqSetupCurrentInfo")) {
+            $("seqSetupCurrentInfo").innerHTML = seqInfoLine(ctx);
+        }
+        renderSeqMatchBadge(ctx);
+    }
+
     // Pick the preset id that matches the open sequence, or "" when none matches.
     function matchedPresetId(ctx) {
         var match = findMatchingSeqPreset(ctx);
@@ -1282,6 +1291,7 @@
         var done = function () { if (btn) { btn.disabled = false; } };
         global.CepBridge.callHost("getSequenceContext", []).then(function (ctx) {
             seqContext = ctx;
+            renderSeqContextPanel(ctx || {});
             selectMatchedSeqPreset(ctx || {});
             done();
         }, function (err) {
@@ -1887,6 +1897,7 @@
         clockLabel: seqClockLabel,
         rawFps: rawFpsLabel,
         seqLine: seqInfoLine,
-        matchedPresetId: matchedPresetId
+        matchedPresetId: matchedPresetId,
+        renderPanel: renderSeqContextPanel
     };
 }(window));

@@ -752,11 +752,34 @@ function runProjectConsistencyTests() {
     assert(html.includes('<script src="js/perf-manager.js"></script>'), "Missing perf-manager.js script tag in client/index.html");
 
     // KoreV preset matching helper in client/js/main.js
+    const fakeEls = {};
+    const fakeEl = (id) => {
+        if (!fakeEls[id]) {
+            fakeEls[id] = {
+                id,
+                textContent: "",
+                innerHTML: "",
+                title: "",
+                className: "",
+                value: "",
+                checked: false,
+                disabled: false,
+                style: {},
+                children: [],
+                add: function (opt) { this.children.push(opt); },
+                setAttribute: () => {},
+                getAttribute: () => null,
+                addEventListener: () => {},
+                classList: { add: () => {}, remove: () => {}, toggle: () => {}, contains: () => false }
+            };
+        }
+        return fakeEls[id];
+    };
     const mainSandbox = {
         console,
         document: {
             addEventListener: () => {},
-            getElementById: () => null,
+            getElementById: (id) => fakeEl(id),
             querySelectorAll: () => []
         },
         localStorage: { getItem: () => null, setItem: () => {} }
@@ -817,6 +840,26 @@ function runProjectConsistencyTests() {
     assert.strictEqual(catalog.matchedPresetId({ width: 1920, height: 1080, fps: 50 }), "", "An fps with no preset must pick nothing");
     assert.strictEqual(catalog.matchedPresetId(null), "", "A missing context must pick nothing");
     assert.strictEqual(catalog.findMatching({ width: 2560, height: 1440, fps: 60 }).id, "korev_2k60", "findMatching must return the preset id");
+
+    // After the match button fetches a context, the badge and the info line must repaint from it
+    assert(typeof catalog.renderPanel === "function", "main.js must expose SeqPresetCatalog.renderPanel");
+    catalog.renderPanel({ width: 2560, height: 1440, fps: 59.94, audioSampleRateHz: 48000, sequenceName: "FiveM" });
+    assert.strictEqual(fakeEls.seqName.textContent, "FiveM", "Panel must repaint the sequence name");
+    assert.strictEqual(fakeEls.seqMeta.textContent, "2560x1440 @ 60fps", `Panel must repaint the size line, got ${fakeEls.seqMeta.textContent}`);
+    assert(
+        fakeEls.seqSetupCurrentInfo.innerHTML.indexOf("2560×1440 @ 60fps (ดิบ 59.94) · 48000 Hz") >= 0,
+        `Panel must repaint the info line, got ${fakeEls.seqSetupCurrentInfo.innerHTML}`
+    );
+    assert.strictEqual(fakeEls.seqPresetBadge.textContent, "ตรงกับ KoreV 2K 60fps · 48 kHz ปกติ", `Badge must repaint, got ${fakeEls.seqPresetBadge.textContent}`);
+    catalog.renderPanel({ width: 1920, height: 1920, fps: 60, audioSampleRateHz: 48000, sequenceName: "Odd" });
+    assert.strictEqual(fakeEls.seqPresetBadge.textContent, "ไม่ตรงพรีเซ็ต KoreV · 1920×1920 @ 60fps · 48 kHz ปกติ", `Badge must say it does not match, got ${fakeEls.seqPresetBadge.textContent}`);
+    assert(fakeEls.seqSetupCurrentInfo.innerHTML.indexOf("1920×1920 @ 60fps (ดิบ 60)") >= 0, "Info line must follow the new context");
+    catalog.renderPanel({});
+    assert.strictEqual(fakeEls.seqPresetBadge.textContent, "ยังไม่พบ Sequence", "An empty context must clear the badge");
+    assert(
+        /global\.CepBridge\.callHost\("getSequenceContext", \[\]\)\.then\(function \(ctx\) \{\s*seqContext = ctx;\s*renderSeqContextPanel\(ctx \|\| \{\}\);\s*selectMatchedSeqPreset\(ctx \|\| \{\}\);/.test(mainJs),
+        "The match button must repaint the panel from the context it just fetched"
+    );
     assert(html.includes('id="btnSeqUseMatchedPreset"'), "Missing \"use matching preset\" button in the Seq tab");
     assert(
         /\$\("btnSeqUseMatchedPreset"\)\.addEventListener\("click", useMatchedSeqPreset\)/.test(mainJs),
