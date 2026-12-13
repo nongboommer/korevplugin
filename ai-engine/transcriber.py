@@ -402,7 +402,7 @@ def build_vad_gated_wav(
 
     samples, sr = read_wav_mono(wav_path)
     speech_segs, _ = _detect_silero_vad(
-        samples, sr, threshold=vad_threshold, min_speech_ms=160, min_silence_ms=300
+        samples, sr, threshold=vad_threshold, min_speech_ms=200, min_silence_ms=350
     )
     if not speech_segs:
         return Path(wav_path), []
@@ -410,8 +410,8 @@ def build_vad_gated_wav(
     gated = np.zeros_like(samples)
     intervals: list[tuple[float, float]] = []
     for seg in speech_segs:
-        t0 = max(0.0, seg.start - 0.15)
-        t1 = min(len(samples) / float(sr), seg.end + 0.30)
+        t0 = max(0.0, seg.start - 0.10)
+        t1 = min(len(samples) / float(sr), seg.end + 0.20)
         i0 = max(0, int(round(t0 * sr)))
         i1 = min(len(samples), int(round(t1 * sr)))
         gated[i0:i1] = samples[i0:i1]
@@ -455,8 +455,15 @@ def transcribe_candidate_windows(
                 str(slice_wav),
                 language=language if language != "auto" else None,
                 vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 120},
                 initial_prompt=glossary.get("initial_prompt") or None,
                 beam_size=3,
+                best_of=3,
+                temperature=(0.0,),
+                compression_ratio_threshold=2.0,
+                no_speech_threshold=0.62,
+                log_prob_threshold=-0.8,
+                hallucination_silence_threshold=1.0,
             )
             for seg in segs_iter:
                 fixed, _ = apply_fivem_glossary(seg.text, glossary)
@@ -504,19 +511,19 @@ def _run_whisper_on_wav(
         tx_kwargs: dict[str, Any] = {
             "language": language if language != "auto" else None,
             "task": "transcribe",
-            "vad_filter": True,
-            "vad_parameters": {"min_silence_duration_ms": 320, "speech_pad_ms": 180},
-            "word_timestamps": True,
-            "initial_prompt": glossary.get("initial_prompt") or None,
-            "beam_size": 5,
-            "best_of": 5,
-            "temperature": (0.0, 0.2, 0.4),
-            "compression_ratio_threshold": 2.2,
-            "no_speech_threshold": 0.55,
-            "log_prob_threshold": -1.0,
-            "repetition_penalty": 1.08,
-            "hallucination_silence_threshold": 0.8,
-            "condition_on_previous_text": True,
+                            "vad_filter": True,
+                "vad_parameters": {"min_silence_duration_ms": 400, "speech_pad_ms": 120},
+                "word_timestamps": True,
+                "initial_prompt": glossary.get("initial_prompt") or None,
+                "beam_size": 5,
+                "best_of": 5,
+                "temperature": (0.0, 0.2),
+                "compression_ratio_threshold": 2.0,
+                "no_speech_threshold": 0.62,
+                "log_prob_threshold": -0.8,
+                "repetition_penalty": 1.08,
+                "hallucination_silence_threshold": 1.0,
+                "condition_on_previous_text": True,
         }
         try:
             segments_iter, info = model.transcribe(str(transcribe_target), **tx_kwargs)

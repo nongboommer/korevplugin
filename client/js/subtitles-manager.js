@@ -23,6 +23,14 @@
     var cueFilter = "all"; // "all" | "low_conf" | "glossary"
     var availableMogrts = [];
 
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
     function fmtTime(sec) {
         var s = Math.max(0, Number(sec || 0));
         var m = Math.floor(s / 60);
@@ -166,7 +174,7 @@
             row.innerHTML =
                 '<span class="spk-dot" style="background:' + (cue.color || "#38bdf8") + '" title="' + (cue.speaker_label || "") + '"></span>' +
                 '<span class="time-link">' + fmtTime(cue.start) + '</span>' +
-                '<input class="sub-edit-input" type="text" value="' + String(cue.text || "").replace(/"/g, "&quot;") + '" />' +
+                '<input class="sub-edit-input" type="text" value="' + escapeHtml(cue.text || "") + '" />' +
                 '<span class="conf-pill ' + (cue.low_confidence ? "warn" : "") + '">' + confPct + '%</span>' +
                 '<button type="button" class="btn-xs btn-neg" title="ลบบรรทัดนี้">×</button>';
 
@@ -301,6 +309,8 @@
     }
 
     function finishScanResult(data, fromCache) {
+        data = data || {};
+        if (!Array.isArray(data.cues)) { data.cues = []; }
         lastSubResult = data;
         renderCueReview();
         deps.onSubtitlesUpdated(data);
@@ -328,11 +338,19 @@
         }
     }
 
+    function errorMessage(err) {
+        if (!err) { return "เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ"; }
+        if (typeof err === "string") { return err; }
+        if (err.message) { return String(err.message); }
+        try { return JSON.stringify(err); } catch (e) { return String(err); }
+    }
+
     function onScanError(err) {
+        var msg = errorMessage(err);
         deps.setProgress(false);
-        deps.setFooter(err.message, true);
+        deps.setFooter(msg, true);
         if (global.GlassUI && global.GlassUI.showToast) {
-            global.GlassUI.showToast({ type: "error", title: "สแกนคำพูดไม่สำเร็จ", message: err.message });
+            global.GlassUI.showToast({ type: "error", title: "สแกนคำพูดไม่สำเร็จ", message: msg });
         }
     }
 
@@ -340,9 +358,13 @@
         var cues = (lastSubResult && lastSubResult.cues) || [];
         var lines = [];
         cues.forEach(function (c, i) {
+            var text = String(c && c.text ? c.text : "").replace(/\r?\n/g, " ").trim();
+            if (!text) { return; }
+            var start = Math.max(0, Number(c.start) || 0);
+            var end = Math.max(start + 0.14, Number(c.end) || (start + 0.14));
             lines.push(String(i + 1));
-            lines.push(formatSrtTime(Math.max(0, c.start)) + " --> " + formatSrtTime(Math.max(c.start + 0.14, c.end)));
-            lines.push(c.text);
+            lines.push(formatSrtTime(start) + " --> " + formatSrtTime(end));
+            lines.push(text);
             lines.push("");
         });
         if (fs && path) {
@@ -425,10 +447,10 @@
             fs.writeFileSync(customPath, JSON.stringify(st.customCensorWords || []), "utf8");
         }
         global.AiClient.runCommand("censor-scan", ["--cues-json", cuesJsonPath, "--custom-words-json", customPath, "--beep-out", beepOut]).then(function (res) {
-            lastCensorResult = res.data;
+            lastCensorResult = (res && res.data) ? res.data : { hits: [], censor_count: 0 };
             renderSubCensorList();
-            deps.setFooter("พบคำต้องเซ็นเซอร์ทั้งหมด " + res.data.censor_count + " จุด");
-        }).catch(function (err) { deps.setFooter(err.message, true); });
+            deps.setFooter("พบคำต้องเซ็นเซอร์ทั้งหมด " + (lastCensorResult.censor_count || 0) + " จุด");
+        }).catch(function (err) { deps.setFooter(errorMessage(err), true); });
     }
 
     function renderSubCensorList() {
