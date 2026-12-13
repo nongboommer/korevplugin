@@ -779,6 +779,9 @@ function runProjectConsistencyTests() {
         "A different size must not match"
     );
     assert.strictEqual(catalog.findMatching(null), null, "A missing context must not match");
+    assert.strictEqual(catalog.rawFps({ fps: 59.94 }), "59.94", "Raw fps must keep the decimal");
+    assert.strictEqual(catalog.rawFps({ fps: 29.97002997002997 }), "29.97", "Raw fps must keep three decimals");
+    assert.strictEqual(catalog.rawFps({ fps: 60 }), "60", "A whole fps must not print .000");
     assert.strictEqual(catalog.fpsMatches(60, 59.94), true, "59.94 must match a 60 fps preset");
     assert.strictEqual(catalog.fpsMatches(30, 29.97), true, "29.97 must match a 30 fps preset");
     assert.strictEqual(catalog.fpsMatches(60, 50), false, "50 fps must not match a 60 fps preset");
