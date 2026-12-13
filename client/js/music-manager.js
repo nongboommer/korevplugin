@@ -112,8 +112,8 @@
             var row = document.createElement("div");
             row.className = "review-row" + (isSelected ? " is-active-preset" : "");
             row.style.borderLeftColor = entry.source_platform === "spotify"
-                ? "#34d399"
-                : (entry.source_platform === "tiktok" ? "#f472b6" : "#38bdf8");
+                ? "#e8e8e8"
+                : (entry.source_platform === "tiktok" ? "#a1a1a1" : "#9c9c9c");
 
             var platBadge = entry.source_platform === "spotify"
                 ? "Spotify Match"
@@ -290,7 +290,7 @@
             var isSelected = selectedLibItem && selectedLibItem.id === it.id;
             var row = document.createElement("div");
             row.className = "review-row" + (isSelected ? " is-active-preset" : "");
-            row.style.borderLeftColor = it.instrumental_path ? "#34d399" : "#38bdf8";
+            row.style.borderLeftColor = it.instrumental_path ? "#e8e8e8" : "#9c9c9c";
 
             var metaParts = [it.artist || it.source_platform || "Music", fmtDur(it.duration), String(it.format || "wav").toUpperCase()];
             if (it.vibe_tag) { metaParts.push(it.vibe_tag); }

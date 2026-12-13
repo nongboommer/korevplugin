@@ -114,7 +114,7 @@
         (st.customGlossary || []).forEach(function (g, idx) {
             var tag = document.createElement("span");
             tag.className = "g-tag";
-            tag.innerHTML = g.wrong + " → <strong>" + g.correct + '</strong> <a href="#" style="color:#f87171;">×</a>';
+            tag.innerHTML = g.wrong + " → <strong>" + g.correct + '</strong> <a href="#" style="color:#787878;">×</a>';
             tag.querySelector("a").addEventListener("click", function (ev) {
                 ev.preventDefault();
                 var next = (st.customGlossary || []).slice();
@@ -135,7 +135,7 @@
         (st.customCensorWords || []).forEach(function (word, idx) {
             var tag = document.createElement("span");
             tag.className = "g-tag";
-            tag.innerHTML = word + ' <a href="#" style="color:#f87171;">×</a>';
+            tag.innerHTML = word + ' <a href="#" style="color:#787878;">×</a>';
             tag.querySelector("a").addEventListener("click", function (ev) {
                 ev.preventDefault();
                 var next = (st.customCensorWords || []).slice();
@@ -219,7 +219,7 @@
             row.className = "review-row" + (cue.low_confidence ? " low-conf" : "");
             var confPct = Math.round((cue.confidence || 0.85) * 100);
             row.innerHTML =
-                '<span class="spk-dot" style="background:' + (cue.color || "#38bdf8") + '" title="' + (cue.speaker_label || "") + '"></span>' +
+                '<span class="spk-dot" style="background:' + (cue.color || "#9c9c9c") + '" title="' + (cue.speaker_label || "") + '"></span>' +
                 '<span class="time-link">' + fmtTime(cue.start) + '</span>' +
                 '<input class="sub-edit-input" type="text" value="' + escapeHtml(cue.text || "") + '" />' +
                 '<span class="conf-pill ' + (cue.low_confidence ? "warn" : "") + '">' + confPct + '%</span>' +

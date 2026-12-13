@@ -18,11 +18,11 @@ ProgressCallback = Callable[[int, str, str], None]
 DEFAULT_GLOSSARY_PATH = Path(__file__).resolve().parent.parent / "presets" / "fivem_glossary.json"
 
 SPEAKER_COLORS = [
-    "#38BDF8",  # Speaker 1 (Sky Blue - Main Player)
-    "#FACC15",  # Speaker 2 (Yellow - Friend/Gang)
-    "#F472B6",  # Speaker 3 (Pink)
-    "#4ADE80",  # Speaker 4 (Green)
-    "#FB923C",  # Speaker 5 (Orange)
+    "#9c9c9c",  # Speaker 1 (Sky Blue - Main Player)
+    "#c5c5c5",  # Speaker 2 (Yellow - Friend/Gang)
+    "#a1a1a1",  # Speaker 3 (Pink)
+    "#a7a7a7",  # Speaker 4 (Green)
+    "#a8a8a8",  # Speaker 5 (Orange)
 ]
 
 

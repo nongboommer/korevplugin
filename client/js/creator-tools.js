@@ -162,7 +162,7 @@
 
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = mm.category === "kill_brag" ? "#ef4444" : (mm.category === "panic_laugh" ? "#fbbf24" : "#38bdf8");
+            row.style.borderLeftColor = mm.category === "kill_brag" ? "#787878" : (mm.category === "panic_laugh" ? "#b8b8b8" : "#9c9c9c");
             row.innerHTML =
                 '<input type="checkbox" ' + (mm._enabled ? "checked" : "") + ' />' +
                 '<span class="time-link">' + fmtTime(seqT) + '</span>' +
@@ -317,7 +317,7 @@
             if (box) {
                 box.innerHTML =
                     'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวรวม <strong>' + fmtClock(total) + '</strong> ' +
-                    '<span style="color:#6ee7b7;">(ต่ำกว่า ' + fmtClock(target) + ' อยู่แล้ว ไม่ต้องเร่ง)</span>';
+                    '<span style="color:#bdbdbd;">(ต่ำกว่า ' + fmtClock(target) + ' อยู่แล้ว ไม่ต้องเร่ง)</span>';
             }
             return;
         }
@@ -328,7 +328,7 @@
         if (box) {
             box.innerHTML =
                 'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวเดิม <strong>' + fmtClock(total) + '</strong> ' +
-                '→ เร่ง <strong>' + pct + '%</strong> จบที่ <strong style="color:#7dd3fc;">' + fmtClock(target) + '</strong>';
+                '→ เร่ง <strong>' + pct + '%</strong> จบที่ <strong style="color:#bebebe;">' + fmtClock(target) + '</strong>';
         }
     }
 

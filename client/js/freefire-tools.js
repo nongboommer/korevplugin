@@ -116,7 +116,7 @@
 
         if ($("ffSeqStatusInfo") && seqCtx) {
             var hzText = seqCtx.audioClockInvalid
-                ? '<span style="color:#fca5a5;">⚠ Audio Clock ผิดปกติ</span>'
+                ? '<span style="color:#b8b8b8;">⚠ Audio Clock ผิดปกติ</span>'
                 : ((seqCtx.audioSampleRateHz || 48000) + " Hz");
             $("ffSeqStatusInfo").innerHTML =
                 "<span>Sequence: <strong>" + (seqCtx.sequenceName || "—") + "</strong></span>" +
@@ -297,7 +297,7 @@
             hl._enabled = hl._enabled !== false;
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = hl.kill_count > 1 ? "#f97316" : "#fb923c";
+            row.style.borderLeftColor = hl.kill_count > 1 ? "#909090" : "#a8a8a8";
             row.innerHTML =
                 '<input type="checkbox" ' + (hl._enabled ? "checked" : "") + ' />' +
                 '<span class="time-link">' + fmtTime(hl.seq_start) + '-' + fmtTime(hl.seq_end) + '</span>' +
@@ -552,8 +552,8 @@
                 canvasId: "ffFrameCanvas",
                 loupeId: "ffZoomLoupe",
                 initialBox: FF_ROI_PRESETS.ff_banner.box,
-                accentColor: "#fb923c",
-                fillTint: "rgba(249, 115, 22, 0.16)",
+                accentColor: "#a8a8a8",
+                fillTint: "rgba(144, 144, 144, 0.16)",
                 emptyHint: "กดดึงภาพจาก Premiere (ตอนหัวแตก/Knock) เพื่อครอบไอคอน",
                 onStatus: deps.setFooter
             });

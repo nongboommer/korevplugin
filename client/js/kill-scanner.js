@@ -51,13 +51,13 @@
         var ctx = canvas.getContext("2d");
         ctx.scale(dpr, dpr);
 
-        ctx.fillStyle = "#0e1015";
+        ctx.fillStyle = "#0e0e0e";
         ctx.fillRect(0, 0, w, h);
 
         if (loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0) {
             ctx.drawImage(loadedImage, 0, 0, w, h);
         } else {
-            ctx.fillStyle = "#64748b";
+            ctx.fillStyle = "#727272";
             ctx.font = "11px sans-serif";
             ctx.textAlign = "center";
             ctx.fillText("กด 'ใช้ภาพที่ตำแหน่งนี้ใน Premiere' เพื่อดึงเฟรมมาครอบสัญลักษณ์", w / 2, h / 2);
@@ -66,7 +66,7 @@
 
         // Draw matched box from Test Current Frame (green)
         if (testMatchBox) {
-            ctx.strokeStyle = "#22c55e";
+            ctx.strokeStyle = "#898989";
             ctx.lineWidth = 2;
             ctx.strokeRect(testMatchBox[0] * w, testMatchBox[1] * h, testMatchBox[2] * w, testMatchBox[3] * h);
         }
@@ -77,15 +77,15 @@
         var bw = cropNorm.w * w;
         var bh = cropNorm.h * h;
 
-        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.fillStyle = "rgba(156, 156, 156, 0.14)";
         ctx.fillRect(bx, by, bw, bh);
-        ctx.strokeStyle = "#a5b4fc";
+        ctx.strokeStyle = "#b8b8b8";
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, bw, bh);
 
         // Corner handles
         var hs = 7;
-        ctx.fillStyle = "#eef2ff";
+        ctx.fillStyle = "#f2f2f2";
         [
             [bx, by],
             [bx + bw, by],
@@ -118,7 +118,7 @@
         ctx.drawImage(loadedImage, sx, sy, srcSpanX, srcSpanY, 0, 0, lw, lh);
 
         // Crosshair
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.strokeStyle = "rgba(156, 156, 156, 0.85)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(lw / 2, 0);
@@ -384,13 +384,13 @@
         var hint = $("killStrictHint");
         if (val < 60) {
             hint.textContent = "จับเยอะ อาจมีที่ไม่ใช่ไฮไลท์ปนมา";
-            hint.style.color = "#fcd34d";
+            hint.style.color = "#d0d0d0";
         } else if (val <= 78) {
             hint.textContent = "สมดุลแนะนำ (แม่นยำและจับครบ)";
-            hint.style.color = "#86efac";
+            hint.style.color = "#c8c8c8";
         } else {
             hint.textContent = "เฉพาะที่ชัวร์มากๆ (อาจพลาดช็อตที่มีเอฟเฟกต์บัง)";
-            hint.style.color = "#7dd3fc";
+            hint.style.color = "#bebebe";
         }
         global.AppState.update({ killStrictness: val });
     }
@@ -667,7 +667,7 @@
             var tJump = (nm.trigger_seq_times && nm.trigger_seq_times[0]) || nm.seq_start;
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = "#fbbf24";
+            row.style.borderLeftColor = "#b8b8b8";
             row.innerHTML =
                 '<span class="time-link">' + fmtTime(tJump) + '</span>' +
                 '<span class="muted">คล้าย <strong>' + Math.round(nm.peak_score) + '%</strong></span>' +
@@ -752,7 +752,7 @@
             hl._enabled = hl._enabled !== false;
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = hl.kill_count > 1 ? "#ef4444" : "#38bdf8";
+            row.style.borderLeftColor = hl.kill_count > 1 ? "#787878" : "#9c9c9c";
             row.innerHTML =
                 '<input type="checkbox" ' + (hl._enabled ? "checked" : "") + ' />' +
                 '<span class="time-link">' + fmtTime(hl.seq_start) + '-' + fmtTime(hl.seq_end) + '</span>' +
@@ -984,8 +984,8 @@
         var framePath = "";
         var matchBox = null;
         var drag = null;
-        var accent = cfg.accentColor || "#a5b4fc";
-        var fillTint = cfg.fillTint || "rgba(56, 189, 248, 0.14)";
+        var accent = cfg.accentColor || "#b8b8b8";
+        var fillTint = cfg.fillTint || "rgba(156, 156, 156, 0.14)";
         var onStatus = cfg.onStatus || setStatusFn;
 
         function render() {
@@ -998,20 +998,20 @@
             canvasEl.height = h * dpr;
             var ctx = canvasEl.getContext("2d");
             ctx.scale(dpr, dpr);
-            ctx.fillStyle = "#0e1015";
+            ctx.fillStyle = "#0e0e0e";
             ctx.fillRect(0, 0, w, h);
 
             if (imgObj && imgObj.complete && imgObj.naturalWidth > 0) {
                 ctx.drawImage(imgObj, 0, 0, w, h);
             } else {
-                ctx.fillStyle = "#64748b";
+                ctx.fillStyle = "#727272";
                 ctx.font = "11px sans-serif";
                 ctx.textAlign = "center";
                 ctx.fillText(cfg.emptyHint || "กดดึงภาพจาก Premiere เพื่อครอบไอคอน", w / 2, h / 2);
                 ctx.textAlign = "left";
             }
             if (matchBox) {
-                ctx.strokeStyle = "#22c55e";
+                ctx.strokeStyle = "#898989";
                 ctx.lineWidth = 2;
                 ctx.strokeRect(matchBox[0] * w, matchBox[1] * h, matchBox[2] * w, matchBox[3] * h);
             }
@@ -1021,7 +1021,7 @@
             ctx.strokeStyle = accent;
             ctx.lineWidth = 2;
             ctx.strokeRect(bx, by, bw, bh);
-            ctx.fillStyle = "#fff7ed";
+            ctx.fillStyle = "#f8f8f8";
             [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]].forEach(function (pt) {
                 ctx.fillRect(pt[0] - 3.5, pt[1] - 3.5, 7, 7);
             });

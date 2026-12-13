@@ -147,8 +147,8 @@
             var h = res.data || {};
             if (box) {
                 var badge = h.recommend_proxy
-                    ? '<span style="color:#fde68a;">⚠ แนะนำสร้าง Proxy 720p</span>'
-                    : '<span style="color:#6ee7b7;">✔ ฟุตเทจลื่นพร้อมตัดต่อ</span>';
+                    ? '<span style="color:#e2e2e2;">⚠ แนะนำสร้าง Proxy 720p</span>'
+                    : '<span style="color:#bdbdbd;">✔ ฟุตเทจลื่นพร้อมตัดต่อ</span>';
                 var issueHtml = (h.issues || []).length
                     ? ('<ul class="perf-tips">' + h.issues.map(function (x) { return '<li>' + escapeHtml(x) + '</li>'; }).join("") + '</ul>')
                     : '';

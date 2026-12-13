@@ -19,7 +19,7 @@
 
         // Translucent dark glass interior
         ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = "rgba(9, 12, 20, 0.55)";
+        ctx.fillStyle = "rgba(12, 12, 12, 0.55)";
         ctx.fillRect(0, 0, w, h);
 
         // Subtle center baseline
@@ -36,8 +36,8 @@
                 var x0 = (seg.start / duration) * w;
                 var x1 = (seg.end / duration) * w;
                 ctx.fillStyle = seg.reason === "action_guard"
-                    ? "rgba(56, 189, 248, 0.22)"
-                    : "rgba(52, 211, 153, 0.16)";
+                    ? "rgba(156, 156, 156, 0.22)"
+                    : "rgba(232, 232, 232, 0.16)";
                 ctx.fillRect(x0, 0, Math.max(1, x1 - x0), h);
             });
         }
@@ -45,7 +45,7 @@
             opts.cutSegments.forEach(function (seg) {
                 var x0 = (seg.start / duration) * w;
                 var x1 = (seg.end / duration) * w;
-                ctx.fillStyle = "rgba(248, 113, 113, 0.22)";
+                ctx.fillStyle = "rgba(120, 120, 120, 0.22)";
                 ctx.fillRect(x0, 0, Math.max(1, x1 - x0), h);
             });
         }
@@ -55,9 +55,9 @@
             var midY = h * 0.5;
             var barW = Math.max(1.2, w / peaks.length);
             var grad = ctx.createLinearGradient(0, 0, w, 0);
-            grad.addColorStop(0, "rgba(56, 189, 248, 0.85)");
-            grad.addColorStop(0.5, "rgba(129, 140, 248, 0.90)");
-            grad.addColorStop(1, "rgba(56, 189, 248, 0.85)");
+            grad.addColorStop(0, "rgba(156, 156, 156, 0.85)");
+            grad.addColorStop(0.5, "rgba(149, 149, 149, 0.90)");
+            grad.addColorStop(1, "rgba(156, 156, 156, 0.85)");
             ctx.fillStyle = grad;
             for (var i = 0; i < peaks.length; i++) {
                 var val = Math.max(0.04, Math.min(1, peaks[i]));
@@ -66,7 +66,7 @@
                 ctx.fillRect(x, midY - barH * 0.5, Math.max(1, barW - 0.6), barH);
             }
         } else {
-            ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+            ctx.fillStyle = "rgba(161, 161, 161, 0.72)";
             ctx.font = "500 11px 'IBM Plex Sans Thai', 'Segoe UI', sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
@@ -79,8 +79,8 @@
         if (opts.beats) {
             opts.beats.forEach(function (b) {
                 var bx = (b.time / duration) * w;
-                ctx.strokeStyle = b.is_drop ? "rgba(248, 113, 113, 0.9)"
-                    : (b.kind === "Snare" ? "rgba(192, 132, 252, 0.85)" : "rgba(56, 189, 248, 0.75)");
+                ctx.strokeStyle = b.is_drop ? "rgba(120, 120, 120, 0.9)"
+                    : (b.kind === "Snare" ? "rgba(164, 164, 164, 0.85)" : "rgba(156, 156, 156, 0.75)");
                 ctx.lineWidth = b.is_drop ? 2 : 1;
                 ctx.beginPath();
                 ctx.moveTo(bx, 0);
@@ -93,8 +93,8 @@
         if (opts.highlights) {
             opts.highlights.forEach(function (hl) {
                 var hx = (hl.peak_time / duration) * w;
-                ctx.fillStyle = hl.category === "kill_combat" ? "#f87171"
-                    : (hl.category === "quote_rp" ? "#34d399" : "#fbbf24");
+                ctx.fillStyle = hl.category === "kill_combat" ? "#787878"
+                    : (hl.category === "quote_rp" ? "#e8e8e8" : "#b8b8b8");
                 ctx.fillRect(hx - 1.5, 0, 3, 10);
             });
         }

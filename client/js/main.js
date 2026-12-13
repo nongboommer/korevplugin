@@ -26,7 +26,7 @@
         var el = $("footerLog");
         if (!el) { return; }
         el.textContent = msg;
-        el.style.color = isError ? "#fca5a5" : "#94a3b8";
+        el.style.color = isError ? "#b8b8b8" : "#a1a1a1";
     }
 
     function showBanner(msg, isError) {
@@ -606,7 +606,7 @@
             hl._enabled = hl._enabled !== false;
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = hl.category === "kill_combat" ? "#ef4444" : (hl.category === "quote_rp" ? "#22c55e" : "#facc15");
+            row.style.borderLeftColor = hl.category === "kill_combat" ? "#787878" : (hl.category === "quote_rp" ? "#898989" : "#c5c5c5");
             row.innerHTML =
                 '<input type="checkbox" ' + (hl._enabled ? "checked" : "") + ' />' +
                 '<span class="time-link">' + fmtTime(hl.peak_time) + '</span>' +
@@ -798,7 +798,7 @@
         beats.forEach(function (b) {
             var row = document.createElement("div");
             row.className = "review-row";
-            row.style.borderLeftColor = b.is_drop ? "#ef4444" : (b.kind === "Snare" ? "#a855f7" : "#38bdf8");
+            row.style.borderLeftColor = b.is_drop ? "#787878" : (b.kind === "Snare" ? "#808080" : "#9c9c9c");
             row.innerHTML =
                 '<span class="time-link">' + fmtTime(b.time) + '</span>' +
                 '<span>#' + b.index + ' — <strong>' + b.kind + '</strong> (Frame ' + b.frame + ')</span>';
@@ -842,7 +842,7 @@
         (st.customGlossary || []).forEach(function (g, idx) {
             var tag = document.createElement("span");
             tag.className = "g-tag";
-            tag.innerHTML = g.wrong + " → <strong>" + g.correct + '</strong> <a href="#" style="color:#f87171;">×</a>';
+            tag.innerHTML = g.wrong + " → <strong>" + g.correct + '</strong> <a href="#" style="color:#787878;">×</a>';
             tag.querySelector("a").addEventListener("click", function (ev) {
                 ev.preventDefault();
                 var next = st.customGlossary.slice();
@@ -921,7 +921,7 @@
             row.className = "review-row" + (cue.low_confidence ? " low-conf" : "");
             var confPct = Math.round((cue.confidence || 0.85) * 100);
             row.innerHTML =
-                '<span class="spk-dot" style="background:' + (cue.color || "#38bdf8") + '" title="' + (cue.speaker_label || "") + '"></span>' +
+                '<span class="spk-dot" style="background:' + (cue.color || "#9c9c9c") + '" title="' + (cue.speaker_label || "") + '"></span>' +
                 '<span class="time-link">' + fmtTime(cue.start) + '</span>' +
                 '<input class="sub-edit-input" type="text" value="' + String(cue.text || "").replace(/"/g, "&quot;") + '" />' +
                 '<span class="conf-pill ' + (cue.low_confidence ? "warn" : "") + '">' + confPct + '%</span>';
@@ -994,7 +994,7 @@
         (st.customCensorWords || []).forEach(function (word, idx) {
             var tag = document.createElement("span");
             tag.className = "g-tag";
-            tag.innerHTML = word + ' <a href="#" style="color:#f87171;">×</a>';
+            tag.innerHTML = word + ' <a href="#" style="color:#787878;">×</a>';
             tag.querySelector("a").addEventListener("click", function (ev) {
                 ev.preventDefault();
                 var next = (st.customCensorWords || []).slice();
@@ -1342,7 +1342,7 @@
 
     function seqInfoLine(ctx) {
         var hzLabel = ctx.audioClockInvalid
-            ? '<span style="color:#fca5a5;">⚠ Audio Clock ผิดปกติ</span>'
+            ? '<span style="color:#b8b8b8;">⚠ Audio Clock ผิดปกติ</span>'
             : ((ctx.audioSampleRateHz || 48000) + " Hz");
         return "<span>Sequence: <strong>" + (ctx.sequenceName || "—") + "</strong></span>" +
             "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps (ดิบ " + rawFpsLabel(ctx) + ") · " + hzLabel + "</span>";

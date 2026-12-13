@@ -171,7 +171,7 @@
             var isSelected = selectedPreset && selectedPreset.id === p.id;
             var row = document.createElement("div");
             row.className = "review-row" + (isSelected ? " is-active-preset" : "");
-            row.style.borderLeftColor = p.is_builtin_only ? "#34d399" : (p.uses_sapphire ? "#fbbf24" : "#818cf8");
+            row.style.borderLeftColor = p.is_builtin_only ? "#e8e8e8" : (p.uses_sapphire ? "#b8b8b8" : "#959595");
 
             var badgeLabel = p.is_builtin_only ? "Built-in" : (p.uses_sapphire ? "Sapphire/FB" : p.third_party_plugins[0]);
             var badgeClass = p.is_builtin_only ? "conf-pill" : "conf-pill warn";
