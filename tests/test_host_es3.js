@@ -596,6 +596,33 @@ function runHostTests() {
     assert.strictEqual(fixedCtx.data.audioClockInvalid, false, "Rebuilt active sequence must have valid audio clock");
     assert.strictEqual(fixedCtx.data.audioSampleRateHz, 48000);
 
+    // 17b. KoreV preset apply auto-repairs a corrupted clock (no manual repair step)
+    env.context.app.project.activeSequence = env.mockSeq;
+    const presetBroken = env.mockSeq.getSettings();
+    presetBroken.audioSampleRate = 44100;
+    presetBroken.videoFrameRate = 30;
+    const presetRes = JSON.parse(api.configureSequence2K(JSON.stringify({
+        mode: "apply_current",
+        presetId: "korev_2k60",
+        presetLabel: "KoreV 2K 60fps",
+        width: 2560,
+        height: 1440,
+        fps: 60,
+        audioSampleRate: 48000,
+        scaleMode: "keep"
+    })));
+    assert.strictEqual(presetRes.ok, true, presetRes.error);
+    assert.strictEqual(presetRes.data.presetLabel, "KoreV 2K 60fps");
+    assert(presetRes.data.issues.length >= 2, `Preset must report corrupted settings, got ${presetRes.data.issues.join(",")}`);
+    assert.strictEqual(presetRes.data.autoRepaired, true, "Preset apply must auto-repair a corrupted clock");
+    assert.deepStrictEqual(presetRes.data.remainingIssues, [], "Preset apply must leave no remaining issues");
+    assert.strictEqual(typeof env.mockSeq.getSettings().audioSampleRate, "object", "Auto-repair must restore Time object clock");
+    assert(Math.abs(env.mockSeq.getSettings().audioSampleRate.seconds - (1 / 48000)) < 1e-8);
+    assert.strictEqual(typeof env.mockSeq.getSettings().videoFrameRate, "object");
+    const presetCtx = JSON.parse(api.getSequenceContext());
+    assert.strictEqual(presetCtx.data.audioClockInvalid, false);
+    assert.strictEqual(presetCtx.data.audioSampleRateHz, 48000);
+
     // 18. Free Fire Velocity FX + 9:16 AI Auto-Reframe Keyframes
     env.context.app.project.activeSequence = env.mockSeq;
     for (const ffFx of ["ff_onetap_velocity", "ff_headshot_snap", "ff_icewall_whip", "ff_squad_slowmo"]) {

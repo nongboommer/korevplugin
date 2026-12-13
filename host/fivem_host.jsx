@@ -1121,6 +1121,57 @@ $._QOREX = (function () {
         return false;
     }
 
+    function inspectSequenceSettings(seq, targetW, targetH, targetFps, audioRate) {
+        var report = { issues: [], clockBroken: false };
+        var s = null;
+        try {
+            s = seq.getSettings();
+        } catch (getErr) {
+            report.issues.push("settingsUnreadable");
+            report.clockBroken = true;
+            return report;
+        }
+        try {
+            var sr = s.audioSampleRate;
+            if (!sr || typeof sr !== "object" || !(sr.seconds > 0) || sr.seconds >= 0.01) {
+                report.issues.push("audioSampleRate");
+                report.clockBroken = true;
+            } else if (audioRate > 0 && Math.abs(Math.round(1.0 / sr.seconds) - audioRate) > 2) {
+                report.issues.push("audioSampleRateMismatch");
+            }
+        } catch (srErr) {
+            report.issues.push("audioSampleRate");
+            report.clockBroken = true;
+        }
+        try {
+            var fr = s.videoFrameRate;
+            if (!fr || typeof fr !== "object" || !(fr.seconds > 0) || fr.seconds >= 1.0) {
+                report.issues.push("videoFrameRate");
+                report.clockBroken = true;
+            } else if (targetFps > 0 && Math.abs((1.0 / fr.seconds) - targetFps) > 0.05) {
+                report.issues.push("videoFrameRateMismatch");
+            }
+        } catch (frErr) {
+            report.issues.push("videoFrameRate");
+            report.clockBroken = true;
+        }
+        try {
+            if (targetW > 0 && parseInt(s.videoFrameWidth, 10) !== targetW) {
+                report.issues.push("videoFrameWidth");
+            }
+            if (targetH > 0 && parseInt(s.videoFrameHeight, 10) !== targetH) {
+                report.issues.push("videoFrameHeight");
+            }
+        } catch (whErr) {}
+        try {
+            var par = s.videoPixelAspectRatio;
+            if (par !== undefined && par !== null && par !== "" && isNaN(parseFloat(par)) === false && Math.abs(parseFloat(par) - 1.0) > 0.01) {
+                report.issues.push("videoPixelAspectRatio");
+            }
+        } catch (parErr2) {}
+        return report;
+    }
+
     function applySafeSequenceSettings(seq, targetW, targetH, targetFps, audioRate, forceClockReset) {
         var sSettings = seq.getSettings();
         var prevHz = 0;
@@ -1184,11 +1235,13 @@ $._QOREX = (function () {
         var scaleMode = String(opts.scaleMode || "keep");
         var scaleOnly = Boolean(opts.scaleOnly);
 
+        var presetId = String(opts.presetId || "");
+        var presetLabel = String(opts.presetLabel || "KoreV Sequence").replace(/^\s+|\s+$/g, "");
         var targetSeq = app.project.activeSequence || null;
         var createdNew = false;
 
         if (!scaleOnly && mode === "create_new") {
-            var newTitle = customName || (targetSeq ? (targetSeq.name + " [2K 60fps]") : "FiveM_2K_60fps");
+            var newTitle = customName || (targetSeq ? (targetSeq.name + " [" + presetLabel + "]") : presetLabel);
             if (targetSeq) {
                 var cloned = cloneAndClearSequence(targetSeq, newTitle);
                 if (!cloned) {
@@ -1215,12 +1268,20 @@ $._QOREX = (function () {
         }
 
         var settingsMeta = { repairedClock: false, previousAudioHz: audioRate, appliedAudioHz: audioRate };
+        var beforeReport = { issues: [], clockBroken: false };
+        var afterReport = { issues: [], clockBroken: false };
         if (!scaleOnly) {
             try {
-                settingsMeta = applySafeSequenceSettings(targetSeq, targetW, targetH, targetFps, audioRate, false);
+                beforeReport = inspectSequenceSettings(targetSeq, targetW, targetH, targetFps, audioRate);
+            } catch (scanErr) {}
+            try {
+                settingsMeta = applySafeSequenceSettings(targetSeq, targetW, targetH, targetFps, audioRate, beforeReport.issues.length > 0);
             } catch (setErr) {
                 return fail("Failed to apply Sequence settings: " + setErr);
             }
+            try {
+                afterReport = inspectSequenceSettings(targetSeq, targetW, targetH, targetFps, audioRate);
+            } catch (scanErr2) {}
             if (mode === "apply_current" && customName && !opts.keepCurrentName) {
                 try {
                     targetSeq.name = customName;
@@ -1234,6 +1295,12 @@ $._QOREX = (function () {
             var targetScaleVal = 100.0;
             if (scaleMode === "fit_1080_to_2k") {
                 targetScaleVal = 133.33;
+                if (targetW > 0 && targetH > 0) {
+                    var fitPct = Math.max(targetW / 1920.0, targetH / 1080.0) * 100.0;
+                    if (fitPct > 1) {
+                        targetScaleVal = Math.round(fitPct * 100) / 100;
+                    }
+                }
             } else if (scaleMode === "custom" && opts.customScalePct) {
                 targetScaleVal = parseFloat(opts.customScalePct);
             }
@@ -1280,6 +1347,11 @@ $._QOREX = (function () {
             fps: targetFps,
             audioSampleRate: audioRate,
             repairedClock: settingsMeta.repairedClock,
+            presetId: presetId,
+            presetLabel: presetLabel,
+            issues: beforeReport.issues,
+            remainingIssues: afterReport.issues,
+            autoRepaired: beforeReport.clockBroken && !afterReport.clockBroken,
             scaledClips: scaledClips,
             scaleApplied: scaleApplied
         });

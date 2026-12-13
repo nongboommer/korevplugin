@@ -110,6 +110,12 @@
                     "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps · " + hzLabel + "</span>";
             }
             if (ctx.audioClockInvalid) {
+                var autoFixOn = global.AppState.get().seqAutoFix !== false;
+                var seqKey = String(ctx.sequenceID || ctx.sequenceName || "");
+                if (autoFixOn && !seqAutoFix.busy && seqAutoFix.doneFor !== seqKey) {
+                    runAutoFixSequence(seqKey);
+                    return;
+                }
                 showBanner("⚠️ Sequence '" + (ctx.sequenceName || "") + "' มี Audio Sample Rate ผิดปกติ (อาจกด Play ไม่ขยับ) — กด 'ซ่อม Sequence ค้าง' ในแท็บ Seq", true);
                 if (global.GlassUI && global.GlassUI.showToast) {
                     global.GlassUI.showToast({
@@ -301,7 +307,10 @@
         $("chkSfxDucking").checked = st.sfxDucking;
         $("rngDuckDb").value = st.sfxDuckDb;
         $("lblDuckDb").textContent = st.sfxDuckDb;
-        if ($("selSeqPreset")) { $("selSeqPreset").value = "2560x1440@60"; }
+        if ($("selSeqPreset")) {
+            $("selSeqPreset").value = KOREV_SEQ_PRESETS[st.seqPreset] ? st.seqPreset : SEQ_PRESET_DEFAULT;
+        }
+        if ($("chkSeqAutoFix")) { $("chkSeqAutoFix").checked = st.seqAutoFix !== false; }
         if ($("selSeqApplyMode")) { $("selSeqApplyMode").value = st.seqApplyMode || "apply_current"; }
         if ($("selSeqAudioRate")) { $("selSeqAudioRate").value = st.seqAudioRate || "48000"; }
         if ($("selSeqScaleMode")) { $("selSeqScaleMode").value = st.seqScaleMode || "fit_1080_to_2k"; }
@@ -1158,15 +1167,44 @@
         });
     }
 
-    /* ---------------- TAB 6: SEQUENCE 2K 60FPS SETUP (LOCKED 2K LANDSCAPE ONLY) ---------------- */
+    /* ---------------- TAB 6: KOREV SEQUENCE PRESETS + AUTO HEALTH ---------------- */
+    var KOREV_SEQ_PRESETS = {
+        korev_4k60: { label: "KoreV 4K 60fps", width: 3840, height: 2160, fps: 60, audio: 48000 },
+        korev_4k30: { label: "KoreV 4K 30fps", width: 3840, height: 2160, fps: 30, audio: 48000 },
+        korev_2k60: { label: "KoreV 2K 60fps", width: 2560, height: 1440, fps: 60, audio: 48000 },
+        korev_1080p60: { label: "KoreV Full HD 60fps", width: 1920, height: 1080, fps: 60, audio: 48000 },
+        korev_1080p30: { label: "KoreV Full HD 30fps", width: 1920, height: 1080, fps: 30, audio: 48000 },
+        korev_vertical60: { label: "KoreV Vertical 60fps", width: 1080, height: 1920, fps: 60, audio: 48000 }
+    };
+    var SEQ_PRESET_DEFAULT = "korev_2k60";
+    var seqAutoFix = { busy: false, doneFor: "" };
+
+    function getSeqPresetId() {
+        var sel = $("selSeqPreset");
+        var id = sel ? sel.value : "";
+        return KOREV_SEQ_PRESETS[id] ? id : SEQ_PRESET_DEFAULT;
+    }
+
     function getSeqTargetSpec() {
-        return { width: 2560, height: 1440, fps: 60 };
+        var id = getSeqPresetId();
+        var preset = KOREV_SEQ_PRESETS[id];
+        return {
+            id: id,
+            label: preset.label,
+            width: preset.width,
+            height: preset.height,
+            fps: preset.fps,
+            audio: preset.audio
+        };
     }
 
     function updateSeqSetupUi() {
         var spec = getSeqTargetSpec();
         if ($("seqPresetBadge")) {
-            $("seqPresetBadge").textContent = spec.width + "×" + spec.height + " @ " + spec.fps + "fps";
+            $("seqPresetBadge").textContent = spec.label + " · " + spec.width + "×" + spec.height + " @ " + spec.fps + "fps";
+        }
+        if ($("selSeqAudioRate")) {
+            $("selSeqAudioRate").value = String(spec.audio);
         }
     }
 
@@ -1176,25 +1214,41 @@
         var mode = $("selSeqApplyMode") ? $("selSeqApplyMode").value : "apply_current";
         var scaleMode = $("selSeqScaleMode") ? $("selSeqScaleMode").value : "keep";
         if (scaleOnly && scaleMode === "keep") {
-            scaleMode = "fit_1080_to_2k";
+            scaleMode = "auto_fit";
             if ($("selSeqScaleMode")) { $("selSeqScaleMode").value = scaleMode; }
+        }
+        var customScalePct = 0;
+        if (scaleMode === "auto_fit") {
+            customScalePct = Math.round(Math.max(spec.width / 1920, spec.height / 1080) * 10000) / 100;
+            scaleMode = "custom";
         }
         var opts = {
             mode: mode,
             width: spec.width,
             height: spec.height,
             fps: spec.fps,
-            audioSampleRate: Number($("selSeqAudioRate") ? $("selSeqAudioRate").value : 48000),
+            audioSampleRate: spec.audio,
             sequenceName: $("txtSeqNewName") ? $("txtSeqNewName").value.trim() : "",
             scaleMode: scaleMode,
+            customScalePct: customScalePct,
+            presetId: spec.id,
+            presetLabel: spec.label,
             scaleOnly: Boolean(scaleOnly),
             fallbackMediaPath: src ? src.path : ""
         };
         global.CepBridge.callHost("configureSequence2K", [opts]).then(function (out) {
             var scaleNote = out.scaledClips > 0 ? (" | ปรับ Scale คลิป " + out.scaledClips + " ชิ้น (" + out.scaleApplied + "%)") : "";
+            var fixNote = "";
+            if (out.autoRepaired) {
+                fixNote = " | ซ่อม Clock อัตโนมัติ: " + (out.issues || []).join(", ");
+            } else if (out.remainingIssues && out.remainingIssues.length > 0) {
+                fixNote = " | ยังค้าง: " + out.remainingIssues.join(", ");
+            }
             var head = scaleOnly
                 ? ("ปรับ Scale คลิปเป็น " + (out.scaleApplied || 100) + "% (" + out.scaledClips + " คลิป)")
                 : ((out.createdNew ? "สร้าง Sequence ใหม่ '" : "ตั้งค่า '") + out.sequenceName + "' เป็น " + out.width + "×" + out.height + " @ " + out.fps + "fps" + scaleNote);
+            head += fixNote;
+            seqAutoFix.doneFor = "";
             setFooter(head);
             if (global.GlassUI && global.GlassUI.showToast) {
                 global.GlassUI.showToast({
@@ -1209,13 +1263,44 @@
         });
     }
 
+    function runAutoFixSequence(seqKey) {
+        var spec = getSeqTargetSpec();
+        seqAutoFix.busy = true;
+        seqAutoFix.doneFor = String(seqKey || "");
+        showBanner("⚠️ ตรวจพบค่า Sequence เพี้ยน — KoreV กำลังซ่อม Audio Clock ในที่เดิม...", true);
+        setFooter("ตรวจพบ Sequence ค่าเพี้ยน — กำลังซ่อม Audio Clock ในที่เดิม...");
+        global.CepBridge.callHost("repairActiveSequence", [{
+            width: spec.width,
+            height: spec.height,
+            fps: spec.fps,
+            audioSampleRate: spec.audio,
+            createCleanCopy: false
+        }]).then(function (out) {
+            seqAutoFix.busy = false;
+            var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz ในที่เดิมแล้ว (ไม่ได้สร้าง Sequence ใหม่)";
+            setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({
+                    type: "success",
+                    title: "ซ่อม Sequence อัตโนมัติสำเร็จ",
+                    message: msg,
+                    durationMs: 7000
+                });
+            }
+            refreshContext();
+        }).catch(function (err) {
+            seqAutoFix.busy = false;
+            setFooter(err.message, true);
+        });
+    }
+
     function repairSequencePlayback() {
         var spec = getSeqTargetSpec();
         var opts = {
             width: spec.width,
             height: spec.height,
             fps: spec.fps,
-            audioSampleRate: Number($("selSeqAudioRate") ? $("selSeqAudioRate").value : 48000),
+            audioSampleRate: spec.audio,
             sequenceName: $("txtSeqNewName") ? $("txtSeqNewName").value.trim() : "",
             createCleanCopy: true
         };
@@ -1480,8 +1565,17 @@
 
         if ($("selSeqPreset")) {
             $("selSeqPreset").addEventListener("change", function () {
-                global.AppState.update({ seqPreset: $("selSeqPreset").value });
+                global.AppState.update({
+                    seqPreset: getSeqPresetId(),
+                    seqAudioRate: String(getSeqTargetSpec().audio)
+                });
                 updateSeqSetupUi();
+            });
+        }
+        if ($("chkSeqAutoFix")) {
+            $("chkSeqAutoFix").addEventListener("change", function () {
+                global.AppState.update({ seqAutoFix: $("chkSeqAutoFix").checked });
+                if ($("chkSeqAutoFix").checked) { seqAutoFix.doneFor = ""; }
             });
         }
         if ($("selSeqApplyMode")) {
