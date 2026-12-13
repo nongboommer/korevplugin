@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QoreX Plugin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/studio.css" />
+</head>
+<body>
+    <!-- Ambient Liquid Glass Glow Backdrop -->
+    <div class="liquid-bg" aria-hidden="true">
+        <div class="orb orb-cyan"></div>
+        <div class="orb orb-violet"></div>
+        <div class="orb orb-emerald"></div>
+    </div>
+
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+    <div id="app" class="studio-shell">
+        <!-- Top Frosted Quick Bar -->
+        <header class="quick-bar glass-surface">
+            <div class="brand-row">
+                <div class="brand-title">
+                    <span class="dot-live" id="engineStatusDot"></span>
+                    <strong class="brand-name">QoreX Plugin</strong>
+                    <span class="badge" id="aiBadge">Checking AI...</span>
+                </div>
+                <div class="quick-actions">
+                    <button id="btnOpenQueue" class="btn-xs btn-glass btn-queue" title="เปิดคิวงาน AI, 1-Click Pipeline & Batch หลายไฟล์">📋 Queue <span id="queueCountBadge" class="q-badge hidden">0</span></button>
+                    <button id="btnUnloadVram" class="btn-xs btn-glass btn-vram" title="Persistent AI Worker · คลิกเพื่อคืน VRAM ทันที (Auto-Unload เมื่อว่าง 8 นาที)">⚡ Worker</button>
+                    <button id="btnRefreshContext" class="btn-xs btn-glass" title="อัปเดตข้อมูล Sequence/Clip">↻ Sync</button>
+                    <button id="btnClearCache" class="btn-xs btn-glass" title="ล้างแคชผลวิเคราะห์ AI">Cache</button>
+                </div>
+            </div>
+
+            <div class="context-strip">
+                <div class="ctx-item">
+                    <span class="lbl">Sequence</span>
+                    <span id="seqName" class="val truncate">—</span>
+                    <span id="seqMeta" class="meta-pill">60fps</span>
+                </div>
+                <div class="ctx-item">
+                    <span class="lbl">Media</span>
+                    <span id="sourceMediaName" class="val truncate">เลือกคลิปใน Timeline</span>
+                    <button id="btnPickMediaFallback" class="btn-xs btn-glass push-right">เลือกไฟล์...</button>
+                </div>
+                <div class="ctx-controls">
+                    <label class="inline-field">
+                        <span>Speech Track</span>
+                        <select id="selectSpeechTrack">
+                            <option value="0">A1 (Stream 1)</option>
+                            <option value="1">A2 (Stream 2)</option>
+                            <option value="2">A3 (Stream 3)</option>
+                            <option value="-1">All Mix</option>
+                        </select>
+                    </label>
+                    <label class="inline-field">
+                        <span>Action/Game Track</span>
+                        <select id="selectActionTrack">
+                            <option value="-1">Same as Speech</option>
+                            <option value="0">A1</option>
+                            <option value="1">A2</option>
+                            <option value="2">A3</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div id="progressBarWrap" class="progress-wrap hidden">
+                <div class="progress-head">
+                    <span id="progressText">กำลังประมวลผล...</span>
+                    <button id="btnCancelAi" class="btn-xs btn-danger">Cancel</button>
+                </div>
+                <div class="progress-track">
+                    <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div id="preflightBanner" class="banner hidden"></div>
+        </header>
+
+        <!-- 2-Level Liquid Navigation Dock: Game & General Categories -> Sub-Tabs -->
+        <section class="nav-dock" aria-label="Game & General Workspace">
+            <div class="game-bar" role="tablist" aria-label="หมวดหมู่เกม">
+                <span class="nav-tier-label">หมวดเกม</span>
+                <button type="button" class="game-btn active" data-game="fivem" role="tab" aria-selected="true">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg>
+                    <span>FiveM</span>
+                    <span class="game-pill-badge">3 แท็บ</span>
+                </button>
+                <button type="button" class="game-btn" data-game="freefire" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1.5 3.2 4 5.2 4 8.5a4 4 0 1 1-8 0c0-1.6.7-3.1 1.6-4.2C9.2 8.2 10 9.5 11 9.5c-.6-2.4-.2-5 1-7.5z"/></svg>
+                    <span>Free Fire</span>
+                    <span class="game-pill-badge game-pill-ff">4 แท็บ</span>
+                </button>
+                <button type="button" class="game-btn" data-game="other-games" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+                    <span>เกมอื่นๆ</span>
+                    <span class="game-pill-soon">Soon</span>
+                </button>
+            </div>
+
+            <div class="game-bar general-bar" role="tablist" aria-label="หมวดทั่วไป">
+                <span class="nav-tier-label nav-tier-general">หมวดทั่วไป</span>
+                <button type="button" class="game-btn" data-game="subtitles" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
+                    <span>Subtitles</span>
+                    <span class="game-pill-badge game-pill-sub">2 แท็บ</span>
+                </button>
+                <button type="button" class="game-btn" data-game="music" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    <span>Music</span>
+                    <span class="game-pill-badge">YT·TT·SP</span>
+                </button>
+                <button type="button" class="game-btn" data-game="performance" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                    <span>Performance</span>
+                    <span class="game-pill-badge game-pill-perf">2 แท็บ</span>
+                </button>
+            </div>
+
+            <!-- Sub-Tabs: FiveM Category -->
+            <div class="subtab-group active" data-game="fivem">
+                <span class="subtab-prefix">FiveM</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย FiveM">
+                    <button type="button" class="tab-btn active" data-game="fivem" data-tab="kill">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+                        <span>Kill</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="fivem" data-tab="montage">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>Montage</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="fivem" data-tab="seq">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+                        <span>Seq 2K</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sub-Tabs: Free Fire Category -->
+            <div class="subtab-group" data-game="freefire">
+                <span class="subtab-prefix subtab-prefix-ff">Free Fire</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย Free Fire">
+                    <button type="button" class="tab-btn active" data-game="freefire" data-tab="ff-headshot">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+                        <span>FF Headshot</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="freefire" data-tab="ff-velocity">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>Velocity &amp; FX</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="freefire" data-tab="ff-cut">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/></svg>
+                        <span>FF Cut &amp; Sub</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="freefire" data-tab="ff-seq">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                        <span>FF 2K &amp; 9:16</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sub-Tabs: Subtitles Category -->
+            <div class="subtab-group" data-game="subtitles">
+                <span class="subtab-prefix subtab-prefix-sub">Subtitles</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย Subtitles">
+                    <button type="button" class="tab-btn active" data-game="subtitles" data-tab="sub-scan">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+                        <span>1. สแกน &amp; ตรวจคำ</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="subtitles" data-tab="sub-place">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h4M15 15h2M7 11h10"/></svg>
+                        <span>2. ใส่ Text ลงวิดีโอ</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sub-Tabs: Music Workspace Category -->
+            <div class="subtab-group" data-game="music">
+                <span class="subtab-prefix subtab-prefix-music">Music</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย Music">
+                    <button type="button" class="tab-btn active" data-game="music" data-tab="music-fetch">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                        <span>ดึงเพลง / ค้นหา</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="music" data-tab="music-library">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span>คลังเพลง &amp; Instrumental</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sub-Tabs: Performance Category -->
+            <div class="subtab-group" data-game="performance">
+                <span class="subtab-prefix subtab-prefix-perf">Performance</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย Performance">
+                    <button type="button" class="tab-btn active" data-game="performance" data-tab="perf-tune">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        <span>1. วิเคราะห์คอม &amp; ตั้งค่า Premiere</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="performance" data-tab="perf-cache">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                        <span>2. ล้างแคช &amp; Proxy</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sub-Tabs: Future Games Placeholder Category -->
+            <div class="subtab-group" data-game="other-games">
+                <span class="subtab-prefix subtab-prefix-alt">Multi-Game</span>
+                <nav class="tab-bar" role="tablist" aria-label="หมวดหมู่ย่อย เกมอื่นๆ">
+                    <button type="button" class="tab-btn active" data-game="other-games" data-tab="other-roadmap">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span>แผนเพิ่มเกมใหม่</span>
+                    </button>
+                    <button type="button" class="tab-btn" data-game="other-games" data-tab="other-shared">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                        <span>เครื่องมือที่ใช้ได้ทุกเกม</span>
+                    </button>
+                </nav>
+            </div>
+        </section>
+
+        <main class="tab-content">
+            <!-- TAB 1: CUT & HIGHLIGHT -->
+            <section id="tab-cut" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto-Cut Silence (Silero VAD)</h3>
+                        <span class="chip chip-ai">Neural VAD</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>VAD Sensitivity (<strong id="lblVadThresh">0.45</strong>)</span>
+                            <input id="rngVadThresh" type="range" min="0.20" max="0.85" step="0.05" value="0.45" />
+                        </label>
+                        <label class="field">
+                            <span>Min Silence (ms): <strong id="lblMinSilence">450</strong></span>
+                            <input id="rngMinSilence" type="range" min="200" max="1500" step="50" value="450" />
+                        </label>
+                        <label class="field">
+                            <span>Pre-Pad หัวคำ (ms): <strong id="lblPrePad">150</strong></span>
+                            <input id="rngPrePad" type="range" min="0" max="400" step="25" value="150" />
+                        </label>
+                        <label class="field">
+                            <span>Post-Pad หางเสียง (ms): <strong id="lblPostPad">300</strong></span>
+                            <input id="rngPostPad" type="range" min="50" max="700" step="25" value="300" />
+                        </label>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkActionGuard" type="checkbox" checked />
+                            <span>Action-Keep Guardrail (ห้ามตัดช่วง PvP เงียบแต่ยิงกัน)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkIsolateCut" type="checkbox" />
+                            <span>Demucs แยกเสียงคนพูด (กรณี 1 Track มีเสียงรถ/BGM กวน)</span>
+                        </label>
+                    </div>
+
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>โหมดจัดการช่วงเงียบ/เดินทาง</span>
+                            <select id="selCutActionMode">
+                                <option value="markers">ปัก Marker ดูก่อน (Preview)</option>
+                                <option value="ripple">ตัด + Ripple Delete ทิ้ง</option>
+                                <option value="fast_forward">Fast-Forward Travel (เร่งช่วงเดิน/ขับรถ)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>ความเร็ว Travel (เมื่อเลือก Fast-Forward)</span>
+                            <select id="selCutTravelSpeed">
+                                <option value="4">4x (เห็นทางชัด)</option>
+                                <option value="6">6x (กระชับแนะนำ)</option>
+                                <option value="8">8x (เร็วพิเศษ)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="btn-row">
+                        <button id="btnAnalyzeVad" class="btn-primary">1. Analyze Silence &amp; Action</button>
+                        <button id="btnApplyCut" class="btn-accent" disabled>2. Apply to Timeline</button>
+                    </div>
+
+                    <div id="vadStats" class="stats-bar hidden"></div>
+                    <canvas id="cutWaveformCanvas" class="waveform-canvas"></canvas>
+
+                    <div class="review-box">
+                        <div class="review-head">
+                            <span>Interactive Cut Review (คลิกแถวเพื่อวาร์ป Playhead)</span>
+                            <span id="cutReviewCount" class="muted">0 ช่วงตัด</span>
+                        </div>
+                        <div id="cutReviewList" class="review-list">
+                            <div class="empty-state">ยังไม่มีรายการ — กด Analyze เพื่อตรวจสอบช่วงเงียบก่อนตัดจริง</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto Highlight (Combat-Only AI Fusion)</h3>
+                        <span class="chip chip-warn">ไม่จับเสียงรถ/ทั่วไป</span>
+                    </div>
+                    <label class="field">
+                        <span>โหมดการต่อสู้ (Combat Context)</span>
+                        <select id="selCombatMode">
+                            <option value="all">All Combat (ตีกันไม้พูล/ปากฉลาม + สตอรี่ปืน)</option>
+                            <option value="melee">Street Melee (เฉพาะตีกัน: ไม้พูล &amp; ปากฉลาม)</option>
+                            <option value="gunfight">Story War (เฉพาะสตอรี่: มีปืน/ยิงกัน)</option>
+                        </select>
+                    </label>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Min Score (<strong id="lblHlScore">52</strong>)</span>
+                            <input id="rngHlScore" type="range" min="25" max="85" step="3" value="52" />
+                        </label>
+                        <label class="field">
+                            <span>Cooldown (วินาที): <strong id="lblHlCooldown">8</strong></span>
+                            <input id="rngHlCooldown" type="range" min="3" max="20" step="1" value="8" />
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Kill-Feed ROI (x,y,w,h)</span>
+                            <input id="txtKillfeedRoi" type="text" value="0.70,0.04,0.28,0.18" />
+                        </label>
+                        <label class="field">
+                            <span>ROI Preset</span>
+                            <select id="selRoiPreset">
+                                <option value="0.70,0.04,0.28,0.18">Top-Right FiveM Kill-Feed</option>
+                                <option value="0.02,0.04,0.28,0.18">Top-Left Notification</option>
+                                <option value="">ปิด Video Scan (เร็วสุด)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>โหมดความเร็ว &amp; การใช้สเปค</span>
+                        <select id="selHlScanSpeed">
+                            <option value="eco">ประหยัดสเปคสุด (1 fps · ไม่หน่วง Premiere)</option>
+                            <option value="balanced" selected>สมดุลแนะนำ (2 fps · NVDEC การ์ดจอ)</option>
+                            <option value="fine">ละเอียดสูง (4 fps · จับเฟรมไวขึ้น)</option>
+                        </select>
+                    </label>
+                    <label class="chk">
+                        <input id="chkHlVerifyWhisper" type="checkbox" checked />
+                        <span>Two-Pass Peak Whisper (ส่งช่วงต้องสงสัยให้ AI ฟังคำว่า ตีกัน/ไม้พูล/ปากฉลาม/ปืน)</span>
+                    </label>
+                    <div class="btn-row">
+                        <button id="btnScanHighlights" class="btn-primary">Scan Highlights</button>
+                        <button id="btnPlaceHighlightMarkers" class="btn-accent" disabled>ปัก Highlight Markers</button>
+                    </div>
+                    <div id="hlReviewList" class="review-list">
+                        <div class="empty-state">ยังไม่มี Highlight — สแกนเพื่อแยกสี Kill (แดง) / ฮา-กรี๊ด (เหลือง) / บทพูดเด็ด (เขียว)</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 1B: KILL / SYMBOL SCANNER -->
+            <section id="tab-kill" class="tab-pane active" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>1 เลือกสัญลักษณ์ที่ต้องหา</h3>
+                        <span id="killTestBadge" class="chip hidden">Match: —</span>
+                    </div>
+                    <div class="cropper-stage">
+                        <canvas id="killFrameCanvas" class="kill-frame-canvas"></canvas>
+                        <canvas id="killZoomLoupe" class="zoom-loupe hidden" width="104" height="104"></canvas>
+                    </div>
+                    <div class="grid-2">
+                        <button id="btnKillGrabFrame" class="btn-ghost">ใช้ภาพที่ตำแหน่งนี้ใน Premiere</button>
+                        <button id="btnKillSaveCrop" class="btn-primary">ใช้กรอบนี้เป็นสัญลักษณ์ที่ต้องหา</button>
+                    </div>
+                    <div class="btn-row">
+                        <button id="btnKillAddFile" class="btn-xs btn-glass">+ เพิ่มจากไฟล์ภาพ</button>
+                        <button id="btnKillTestFrame" class="btn-xs btn-glass">Test Current Frame (%)</button>
+                    </div>
+                    <div id="killTemplateGallery" class="tpl-gallery"></div>
+                    <div class="row-gap">
+                        <select id="selKillPack"></select>
+                        <input id="txtKillPackName" type="text" placeholder="ชื่อเซิร์ฟเวอร์..." style="max-width:115px;" />
+                        <button id="btnKillSavePack" class="btn-xs btn-glass">Save Pack</button>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>2 ตั้งความยาวคลิป</h3>
+                        <span class="chip chip-ai">Edge+Luma AI</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>เริ่มก่อนสัญลักษณ์โผล่ (วิ)</span>
+                            <div class="stepper-box">
+                                <button type="button" class="step-btn" data-target="numKillPre" data-delta="-0.5">-</button>
+                                <input id="numKillPre" type="number" step="0.1" value="3" />
+                                <button type="button" class="step-btn" data-target="numKillPre" data-delta="0.5">+</button>
+                            </div>
+                        </label>
+                        <label class="field">
+                            <span>จบหลังสัญลักษณ์หาย (วิ)</span>
+                            <div class="stepper-box">
+                                <button type="button" class="step-btn" data-target="numKillPost" data-delta="-0.1">-</button>
+                                <input id="numKillPost" type="number" step="0.1" value="0.2" />
+                                <button type="button" class="step-btn" data-target="numKillPost" data-delta="0.1">+</button>
+                            </div>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>รวมเป็นคลิปเดียวถ้าห่าง (วิ)</span>
+                        <div class="stepper-box" style="max-width:170px;">
+                            <button type="button" class="step-btn" data-target="numKillMerge" data-delta="-0.5">-</button>
+                            <input id="numKillMerge" type="number" step="0.5" value="3" />
+                            <button type="button" class="step-btn" data-target="numKillMerge" data-delta="0.5">+</button>
+                        </div>
+                    </label>
+                    <div class="field">
+                        <div class="row-gap" style="justify-content:space-between;">
+                            <span>ความเข้มงวดในการจับ: <strong id="lblKillStrict">70%</strong></span>
+                            <button id="btnKillRec70" class="btn-xs btn-glass">ใช้ค่าแนะนำ 70%</button>
+                        </div>
+                        <input id="rngKillStrict" type="range" min="35" max="95" step="1" value="70" />
+                        <span id="killStrictHint" class="muted">สมดุลแนะนำ</span>
+                    </div>
+                    <label class="field">
+                        <span>โหมดความเร็ว &amp; การใช้สเปค</span>
+                        <select id="selKillScanSpeed">
+                            <option value="eco">ประหยัดสเปค / เร็วมาก (2 fps · โหลดเครื่องต่ำ)</option>
+                            <option value="balanced" selected>สมดุลแนะนำ (4 fps · NVDEC การ์ดจอ + ROI)</option>
+                            <option value="fine">ละเอียดสูง (6 fps · จับไอคอนโผล่ไว)</option>
+                            <option value="ultra">Ultra-Accurate (8 fps · จับครบทุกช็อตไม่หลุด)</option>
+                        </select>
+                    </label>
+                    <div class="field">
+                        <span>แทร็กวิดีโอที่สแกน</span>
+                        <div id="killTrackChecks" class="track-checks"></div>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkKillRegionLock" type="checkbox" checked />
+                            <span>Smart Region Lock (ล็อกโซนรอบกรอบ — เร็วและแม่นกว่า)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkKillAudioBoost" type="checkbox" checked />
+                            <span>Audio-Visual Boost (เช็กเสียงปืน/เฮ ±1 วิ รอบจุดโผล่)</span>
+                        </label>
+                    </div>
+                    <button id="btnKillScan" class="btn-primary full-w">สแกนหาไฮไลท์</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>3 ไฮไลท์ที่พบ</h3>
+                        <span class="muted">คลิกเพื่อวาร์ป • ✖ = ไม่ใช่ไฮไลท์</span>
+                    </div>
+                    <div id="killReviewList" class="review-list">
+                        <div class="empty-state">ยังไม่มีข้อมูลไฮไลท์</div>
+                    </div>
+                    <div id="killNearMissWrap" class="near-miss-box hidden">
+                        <div class="review-head" style="margin-bottom:4px;">
+                            <span style="color:#fde68a;font-weight:600;">🔍 ช็อตที่เกือบผ่านเกณฑ์ (Near-Miss)</span>
+                            <span id="killNearMissCount" class="muted">0 ช็อต</span>
+                        </div>
+                        <div id="killNearMissList" class="review-list" style="max-height:130px;"></div>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Auto-FX ณ เฟรมโผล่</span>
+                            <select id="selKillAutoFx">
+                                <option value="">ไม่ใส่ FX</option>
+                                <option value="zoom_punch">Zoom Punch</option>
+                                <option value="impact_flash">Impact Flash</option>
+                                <option value="screen_shake">Screen Shake</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>รูปแบบการสร้างคลิป</span>
+                            <select id="selKillOutputMode">
+                                <option value="new_sequence">สร้าง Sequence ไฮไลท์ใหม่</option>
+                                <option value="ripple_current">ตัด/Ripple บน Sequence เดิม</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>หรือใช้พรีเซ็ตจาก JayZ / .prfpset ณ เฟรมโผล่</span>
+                        <select id="selKillPrfpset">
+                            <option value="">ไม่ใช้ .prfpset (ใช้ Auto-FX ด้านบน)</option>
+                        </select>
+                    </label>
+                    <div class="row-gap">
+                        <input id="txtKillSfxPath" type="text" placeholder="Auto Kill SFX (ไม่บังคับ)..." />
+                        <button id="btnBrowseKillSfx" class="btn-xs btn-glass">เลือก SFX</button>
+                    </div>
+                    <label class="chk">
+                        <input id="chkKillStreak" type="checkbox" checked />
+                        <span>Kill Streak Counter (1 KILL, 2 KILLS, WIPE! บน Timeline)</span>
+                    </label>
+                    <div class="row-gap">
+                        <input id="txtKillStreakMogrt" type="text" placeholder="Streak .MOGRT (ไม่บังคับ)..." />
+                        <button id="btnBrowseStreakMogrt" class="btn-xs btn-glass">เลือก MOGRT</button>
+                    </div>
+                    <div class="grid-2">
+                        <button id="btnKillPlaceMarkers" class="btn-ghost" disabled>ปักธงบน timeline (0)</button>
+                        <button id="btnKillBuildClips" class="btn-primary" disabled>สร้างคลิปไฮไลท์ใน timeline (0)</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 1C: FIVEM MONTAGE (FAST CUT <30s + BEAT-SYNC AUTO-MONTAGE) -->
+            <section id="tab-montage" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>⚡ Fast Cut (เร่งความเร็วให้ต่ำกว่าเป้า)</h3>
+                        <button type="button" id="btnFastCutRefresh" class="btn-xs btn-glass" title="ดึงความยาวคลิปที่เลือกใน Timeline">↻ เช็กคลิปที่เลือก</button>
+                    </div>
+                    <p class="muted" style="margin:0;">
+                        คลิกเลือกคลิปใน Timeline (1 คลิปหรือหลายคลิปก็ได้) ระบบจะคำนวณ % ความเร็วให้เวลารวมจบต่ำกว่า <strong>00:00:30</strong> พร้อม Ripple ต่อคลิปชิดกัน (คงเสียงเดิมไว้ตามปกติ)
+                    </p>
+                    <div id="fastCutSummaryBox" class="q-log-box">
+                        ยังไม่ได้เช็กคลิปที่เลือก — เลือกคลิปใน Premiere แล้วกด <strong>↻ เช็กคลิปที่เลือก</strong> หรือกดเร่งทันที
+                    </div>
+                    <div class="pill-bar" id="fastCutPresetPills">
+                        <button type="button" class="pill" data-fc-sec="14.5">15 วิ (&lt;15s)</button>
+                        <button type="button" class="pill active" data-fc-sec="29.0">29 วิ (&lt;30s แนะนำ)</button>
+                        <button type="button" class="pill" data-fc-sec="58.5">59 วิ (&lt;1 นาที)</button>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>เป้าหมายความยาวสูงสุด (วินาที)</span>
+                            <input id="numFastCutTargetSec" type="number" min="2" max="600" step="0.5" value="29.0" />
+                        </label>
+                        <label class="field">
+                            <span>ความเร็วที่จะใช้ (คำนวณอัตโนมัติ)</span>
+                            <input id="txtFastCutPreviewSpeed" type="text" value="— %" readonly />
+                        </label>
+                    </div>
+                    <label class="chk">
+                        <input id="chkFastCutRipple" type="checkbox" checked />
+                        <span>Ripple เลื่อนคลิปต่อชิดกันอัตโนมัติ (ไม่ทิ้งช่องว่างดำ)</span>
+                    </label>
+                    <button type="button" id="btnApplyFastCut" class="btn-primary full-w">⚡ Fast Cut เร่งความเร็วให้ต่ำกว่าเป้า</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>🎵 Beat-Sync Auto-Montage Builder</h3>
+                        <span id="montageSourceSummary" class="chip chip-ai">รอสแกน Kill</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>สไตล์การตัดชนจังหวะ</span>
+                            <select id="selMontageMode">
+                                <option value="drops_and_kicks">Drop &amp; Strong Kick (ชน Drop หลัก)</option>
+                                <option value="every_beat">BPM Grid Cut (ตัดเร็วตาม Beat)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>ความถี่ตัด (Beats / คลิป)</span>
+                            <select id="selMontageBeatsPerClip">
+                                <option value="2">2 Beats (ตัดไว Montage)</option>
+                                <option value="4" selected>4 Beats (สมดุลแนะนำ)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>Impact Transition / FX ณ จังหวะ Drop</span>
+                        <select id="selMontageFx">
+                            <option value="use_kill_prfpset">ใช้ JayZ / .prfpset ที่เลือกในแท็บ Kill</option>
+                            <option value="zoom_punch">Zoom Punch</option>
+                            <option value="combat_impact">Combat Impact (Zoom + Shake + Flash)</option>
+                            <option value="screen_shake">Screen Shake</option>
+                            <option value="impact_flash">Impact Flash</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btnBuildBeatMontage" class="btn-accent full-w">🎬 สร้าง Sequence Beat-Sync Montage อัตโนมัติ</button>
+                </div>
+            </section>
+
+            <!-- TAB 2: ONE-CLICK FX -->
+            <section id="tab-fx" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>1-Click FiveM FX Keyframes</h3>
+                        <span class="muted">ใส่ที่ Playhead บนคลิปที่เลือก</span>
+                    </div>
+                    <div class="fx-grid">
+                        <button class="fx-btn" data-fx="zoom_punch">
+                            <strong>Zoom Punch</strong>
+                            <span>เด้งซูมเข้า-ออกจังหวะฮา/ยิง</span>
+                        </button>
+                        <button class="fx-btn" data-fx="screen_shake">
+                            <strong>Screen Shake</strong>
+                            <span>จอสั่นแรงกระแทก + Rotation</span>
+                        </button>
+                        <button class="fx-btn" data-fx="impact_flash">
+                            <strong>Impact Flash</strong>
+                            <span>แฟลชจังหวะ Kill / Transition</span>
+                        </button>
+                        <button class="fx-btn" data-fx="speed_ramp">
+                            <strong>Speed Ramp</strong>
+                            <span>เร่ง 220% แล้วสโลว์ 45% (Time Remap)</span>
+                        </button>
+                        <button class="fx-btn" data-fx="crt_glitch">
+                            <strong>CRT / Glitch</strong>
+                            <span>กระตุกเฟรมแนว Error / โดนยิง</span>
+                        </button>
+                        <button class="fx-btn" data-fx="motion_blur_whip">
+                            <strong>Whip Pan Pop</strong>
+                            <span>ปัดซ้ายขวาเร็วแบบ Montage</span>
+                        </button>
+                        <button id="btnFxSmartZoom" class="fx-btn" type="button">
+                            <strong>Smart Impact Zoom (AI)</strong>
+                            <span>ให้ AI หาตัวคนตีกันแล้วพุ่งซูมใส่</span>
+                        </button>
+                        <button class="fx-btn" data-fx="combat_impact">
+                            <strong>Combat Impact</strong>
+                            <span>ฟาด/ยิง (Zoom + Shake + Flash)</span>
+                        </button>
+                        <button class="fx-btn" data-fx="ko_slowmo">
+                            <strong>KO / Down Slow-Mo</strong>
+                            <span>จังหวะล้ม/ตาย Slow-Mo ดึงอารมณ์</span>
+                        </button>
+                        <button class="fx-btn" data-fx="story_tension">
+                            <strong>Story Tension</strong>
+                            <span>ซูมบีบช้าๆ ก่อนเปิดฉากสตอรี่</span>
+                        </button>
+                    </div>
+
+                    <div class="grid-2 fx-sliders">
+                        <label class="field">
+                            <span>Zoom Peak (%): <strong id="lblFxZoom">122</strong></span>
+                            <input id="rngFxZoom" type="range" min="105" max="175" step="1" value="122" />
+                        </label>
+                        <label class="field">
+                            <span>Shake Intensity (px): <strong id="lblFxShake">18</strong></span>
+                            <input id="rngFxShake" type="range" min="4" max="50" step="2" value="18" />
+                        </label>
+                        <label class="field">
+                            <span>Duration (frames): <strong id="lblFxFrames">10</strong></span>
+                            <input id="rngFxFrames" type="range" min="3" max="30" step="1" value="10" />
+                        </label>
+                        <label class="field">
+                            <span>Speed Ramp Slow (%): <strong id="lblFxSlow">45</strong></span>
+                            <input id="rngFxSlow" type="range" min="15" max="90" step="5" value="45" />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Custom .MOGRT Launcher</h3>
+                        <span class="muted">นำเข้า Overlay / Text ส่วนตัว</span>
+                    </div>
+                    <div class="row-gap">
+                        <input id="txtMogrtPath" type="text" placeholder="เลือกไฟล์ .mogrt..." />
+                        <button id="btnBrowseMogrt" class="btn-xs btn-glass">Browse</button>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Override ข้อความ</span>
+                            <input id="txtMogrtOverride" type="text" placeholder="ปล่อยว่างถ้าไม่เปลี่ยนข้อความ" />
+                        </label>
+                        <label class="field">
+                            <span>Video Track (V2=1)</span>
+                            <input id="numMogrtTrack" type="number" min="0" max="10" value="1" />
+                        </label>
+                    </div>
+                    <button id="btnInsertMogrt" class="btn-primary full-w">วาง .MOGRT ที่ตำแหน่ง Playhead</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>JayZ Studio &amp; .prfpset Browser</h3>
+                        <div class="row-gap">
+                            <span id="prfpsetCountBadge" class="chip chip-ai">0 พรีเซ็ต</span>
+                            <button id="btnPrfpsetRefresh" class="btn-xs btn-glass" title="สแกนไฟล์ .prfpset ใน presets/">↻</button>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Pack (.prfpset)</span>
+                            <select id="selPrfpsetPack"></select>
+                        </label>
+                        <label class="field">
+                            <span>หมวดหมู่ (14 โฟลเดอร์)</span>
+                            <select id="selPrfpsetCategory"></select>
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <input id="txtPrfpsetSearch" type="text" placeholder="ค้นหาพรีเซ็ต... เช่น shake, impact, glow" />
+                        <select id="selPrfpsetAnchor">
+                            <option value="auto">Anchor: Auto (ตามพรีเซ็ต)</option>
+                            <option value="playhead">Anchor: ที่ตำแหน่ง Playhead</option>
+                            <option value="clip_start">Anchor: หัวคลิป (Clip In)</option>
+                            <option value="clip_end">Anchor: ท้ายคลิป (Clip Out)</option>
+                        </select>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkPrfpsetFavOnly" type="checkbox" />
+                            <span>แสดงเฉพาะ ★ Favorites</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkPrfpsetFallback" type="checkbox" checked />
+                            <span>Auto-Fallback ถ้าเครื่องไม่มี Sapphire / Twixtor</span>
+                        </label>
+                    </div>
+                    <div id="prfpsetList" class="review-list">
+                        <div class="empty-state">กำลังโหลดพรีเซ็ตจากโฟลเดอร์ presets/...</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: BEAT SYNC -->
+            <section id="tab-beat" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Pro Beat Sync &amp; Drop Detector</h3>
+                        <span id="beatBpmBadge" class="chip">BPM: —</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Focus Band</span>
+                            <select id="selBeatMode">
+                                <option value="all">All Beats (BPM Grid)</option>
+                                <option value="kick">Kick / 808 Drops Only</option>
+                                <option value="snare">Snare / Clap Only</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Subdivision</span>
+                            <select id="selBeatSub">
+                                <option value="1/1">1/1 Beat (ปกติ)</option>
+                                <option value="1/2">1/2 Beat (เร็ว 2x)</option>
+                                <option value="1/4">1/4 Beat (Montage รัว)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>Offset Nudge (ms): <strong id="lblBeatOffset">0</strong> ms</span>
+                        <input id="rngBeatOffset" type="range" min="-200" max="200" step="5" value="0" />
+                    </label>
+                    <div class="btn-row">
+                        <button id="btnAnalyzeBeat" class="btn-primary">Analyze Music Beats</button>
+                        <button id="btnPlaceBeatMarkers" class="btn-accent" disabled>ปัก Beat Markers (Tick-Exact)</button>
+                        <button id="btnBeatApplyPreset" class="btn-ghost" disabled>⚡ ใส่พรีเซ็ตที่เลือกลงจุด Drop</button>
+                    </div>
+                    <canvas id="beatWaveformCanvas" class="waveform-canvas"></canvas>
+                    <div id="beatReviewList" class="review-list">
+                        <div class="empty-state">เลือกคลิปเพลง/Audio Track แล้วกด Analyze เพื่อพรีวิวจุด Beat &amp; Drop</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: THAI SUBTITLE -->
+            <section id="tab-sub" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto Thai Subtitle (Whisper + PyThaiNLP)</h3>
+                        <span class="chip chip-ai">Word Timestamps</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Whisper Model</span>
+                            <select id="selWhisperModel">
+                                <option value="Systran/faster-whisper-large-v3-turbo">large-v3-turbo (เร็ว + ไทย/อังกฤษดี)</option>
+                                <option value="Vinxscribe/biodatlab-whisper-th-large-v3-faster">whisper-th-large-v3 (จูนภาษาไทยเฉพาะ)</option>
+                                <option value="large-v3">large-v3 (ความละเอียดสูงสุด)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Max Words/Line (ซับเด้ง): <strong id="lblMaxWords">4</strong></span>
+                            <input id="rngMaxWords" type="range" min="1" max="8" step="1" value="4" />
+                        </label>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkSubVadGate" type="checkbox" checked />
+                            <span>Silero VAD Gating + Denoise (กัน AI มโนคำช่วงปืนดัง/ขับรถ)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkIsolateSub" type="checkbox" />
+                            <span>Demucs แยกเสียงคนพูดก่อนถอดซับ</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkSpeakerColor" type="checkbox" checked />
+                            <span>แยกสีซับตามผู้พูด (Diarization)</span>
+                        </label>
+                    </div>
+
+                    <details class="glossary-drawer">
+                        <summary>Custom FiveM Slang Glossary (เพิ่มคำศัพท์เซิร์ฟ/ชื่อแก๊ง)</summary>
+                        <div class="glossary-add">
+                            <input id="txtGlossaryWrong" type="text" placeholder="คำที่ AI ชอบพิมพ์ผิด เช่น ชุปหน่อ" />
+                            <input id="txtGlossaryRight" type="text" placeholder="คำที่ถูกต้อง เช่น ชุบหน่อย" />
+                            <button id="btnAddGlossary" class="btn-xs btn-glass">+ เพิ่ม</button>
+                        </div>
+                        <div id="glossaryList" class="glossary-tags"></div>
+                    </details>
+
+                    <div class="btn-row">
+                        <button id="btnTranscribe" class="btn-primary">1. ถอดซับภาษาไทย (AI)</button>
+                        <button id="btnExportSrt" class="btn-accent" disabled>2. Import .SRT เข้า Premiere</button>
+                    </div>
+
+                    <div class="review-box">
+                        <div class="review-head">
+                            <span>Subtitle Review (สีส้ม = ความมั่นใจ &lt;70% แก้คำได้ทันที)</span>
+                            <span id="subStatsText" class="muted">0 บรรทัด</span>
+                        </div>
+                        <div id="subReviewList" class="review-list">
+                            <div class="empty-state">ยังไม่มีซับไตเติล — กดถอดซับเพื่อตรวจสอบคำและแก้ไขก่อนลง Timeline</div>
+                        </div>
+                    </div>
+
+                    <div class="btn-row">
+                        <button id="btnApplyPopupMogrt" class="btn-ghost full-w" disabled>วางเป็น Pop-up .MOGRT ตามคำพูด (ใช้ไฟล์จากแท็บ FX)</button>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto-Censor Beep (กันติดเหลือง)</h3>
+                        <span class="chip chip-warn">Beep + Mute</span>
+                    </div>
+                    <details class="glossary-drawer">
+                        <summary>คำต้องห้ามเพิ่มเติม (Censor Words)</summary>
+                        <div class="glossary-add">
+                            <input id="txtCensorAdd" type="text" placeholder="เพิ่มคำเซ็นเซอร์..." />
+                            <button id="btnAddCensorWord" class="btn-xs btn-glass">+ เพิ่ม</button>
+                        </div>
+                        <div id="censorWordTags" class="glossary-tags"></div>
+                    </details>
+                    <div class="btn-row">
+                        <button id="btnScanCensor" class="btn-primary" disabled>1. สแกนคำหยาบจากซับ</button>
+                        <button id="btnApplyCensorBeeps" class="btn-accent" disabled>2. วางเสียง Beep + Mute (0)</button>
+                    </div>
+                    <div id="censorReviewList" class="review-list">
+                        <div class="empty-state">ถอดซับด้านบนก่อน แล้วกด "สแกนคำหยาบจากซับ" เพื่อตรวจสอบก่อน Beep</div>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto-Title, Chapters &amp; Meme Callout</h3>
+                        <button type="button" id="btnGenerateCreatorMeta" class="btn-xs btn-glass">✨ วิเคราะห์มุก + ชื่อคลิป</button>
+                    </div>
+                    <div id="memeReviewList" class="review-list">
+                        <div class="empty-state">ถอดซับไทยหรือสแกน Highlight แล้วกด "✨ วิเคราะห์มุก + ชื่อคลิป" เพื่อตรวจจับจังหวะฮา/Callout</div>
+                    </div>
+                    <button type="button" id="btnApplyMemeFxBatch" class="btn-primary full-w" disabled>⚡ ยิง Meme FX + Marker (+ Pop-up MOGRT ถ้ามี)</button>
+                    <textarea id="txtCreatorBundle" class="creator-textarea" rows="6" placeholder="YouTube Titles, Chapters Timecode และ TikTok Caption จะถูกสร้างตรงนี้..."></textarea>
+                    <button type="button" id="btnCopyCreatorMeta" class="btn-accent full-w" disabled>📋 คัดลอกชื่อคลิป + Chapters + Hashtags</button>
+                </div>
+            </section>
+
+            <!-- TAB 5: SOUNDBOARD (SFX) -->
+            <section id="tab-sfx" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Soundboard (Meme / Gunshots / Whoosh)</h3>
+                        <button id="btnPickSfxFolder" class="btn-xs btn-glass">เลือกโฟลเดอร์ SFX...</button>
+                    </div>
+                    <div class="sfx-toolbar">
+                        <input id="txtSfxSearch" type="text" placeholder="ค้นหาเสียง SFX..." />
+                        <span id="sfxFolderLabel" class="muted truncate">ยังไม่ได้เลือกโฟลเดอร์</span>
+                    </div>
+                    <div class="grid-3">
+                        <label class="field">
+                            <span>Audio Track</span>
+                            <select id="selSfxTrack">
+                                <option value="1">A2</option>
+                                <option value="2" selected>A3</option>
+                                <option value="3">A4</option>
+                                <option value="4">A5</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Gain (<strong id="lblSfxGain">0</strong> dB)</span>
+                            <input id="rngSfxGain" type="range" min="-24" max="12" step="1" value="0" />
+                        </label>
+                        <label class="field">
+                            <span>Duck A1 (<strong id="lblDuckDb">-10</strong> dB)</span>
+                            <input id="rngDuckDb" type="range" min="-24" max="-2" step="2" value="-10" />
+                        </label>
+                    </div>
+                    <label class="chk">
+                        <input id="chkSfxDucking" type="checkbox" checked />
+                        <span>Auto-Ducking ลดเสียงพูด/BGM ชั่วคราวตอนลง SFX</span>
+                    </label>
+
+                    <div id="sfxCategoryPills" class="pill-bar"></div>
+                    <div id="sfxGrid" class="sfx-grid">
+                        <div class="empty-state">กด "เลือกโฟลเดอร์ SFX..." เพื่อสแกนไฟล์เสียง (แยกหมวดหมู่ตามชื่อโฟลเดอร์ย่อยอัตโนมัติ)</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: SEQUENCE 2K 60FPS SETUP -->
+            <section id="tab-seq" class="tab-pane" data-game="fivem">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>ตั้งค่า Sequence 2K 60fps</h3>
+                        <span id="seqPresetBadge" class="chip chip-ai">2560×1440 @ 60fps</span>
+                    </div>
+                    <div id="seqSetupCurrentInfo" class="stats-bar">
+                        <span>Sequence ปัจจุบัน: —</span>
+                        <span class="muted">รอ Sync</span>
+                    </div>
+                    <label class="field">
+                        <span>ความละเอียด &amp; FPS (ล็อกเฉพาะ 2K แนวนอน 60fps)</span>
+                        <select id="selSeqPreset" disabled>
+                            <option value="2560x1440@60" selected>2K QHD แนวนอน (2560×1440 @ 60fps — 16:9 เท่านั้น)</option>
+                        </select>
+                    </label>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>โหมดการทำงาน</span>
+                            <select id="selSeqApplyMode">
+                                <option value="apply_current">ปรับค่า Sequence ปัจจุบัน</option>
+                                <option value="create_new">สร้าง Sequence ใหม่ (2K)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Audio Sample Rate</span>
+                            <select id="selSeqAudioRate">
+                                <option value="48000">48000 Hz (มาตรฐาน YouTube)</option>
+                                <option value="44100">44100 Hz</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>ชื่อ Sequence (ปล่อยว่างได้ถ้าใช้ชื่อเดิม)</span>
+                        <input id="txtSeqNewName" type="text" placeholder="เช่น FiveM_2K_60fps" />
+                    </label>
+                    <label class="field">
+                        <span>จัด Scale คลิปบน Timeline</span>
+                        <select id="selSeqScaleMode">
+                            <option value="fit_1080_to_2k" selected>Auto Fit ขยายคลิป 1080p เต็มจอ 2K (Scale 133.33% — แนะนำ)</option>
+                            <option value="native_100">รีเซ็ต Scale คลิปเป็น 100% (คลิปอัด 2K มาแล้ว)</option>
+                            <option value="keep">ไม่ต้องเปลี่ยน Scale คลิปเดิม</option>
+                        </select>
+                    </label>
+                    <div class="btn-row">
+                        <button type="button" id="btnApplySeq2K" class="btn-primary" style="flex:1;">⚡ ใช้ค่า Sequence 2K 60fps</button>
+                        <button type="button" id="btnScaleClips2K" class="btn-ghost">📐 ปรับ Scale คลิปอย่างเดียว</button>
+                    </div>
+                    <button type="button" id="btnRepairSeqClock" class="btn-accent full-w" style="margin-top:8px;">🔧 ซ่อม Sequence ค้าง (รีเซ็ต Audio Clock / สร้างสำเนาสะอาด)</button>
+                </div>
+            </section>
+
+            <!-- FREE FIRE SUB-TAB 1: HEADSHOT / KILL BANNER SCANNER -->
+            <section id="tab-ff-headshot" class="tab-pane" data-game="freefire">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>1 เลือกไอคอนหัวแตก / Knock ฟีฟาย</h3>
+                        <span id="ffTestBadge" class="chip hidden">Match: —</span>
+                    </div>
+                    <div class="cropper-stage">
+                        <canvas id="ffFrameCanvas" class="kill-frame-canvas"></canvas>
+                        <canvas id="ffZoomLoupe" class="zoom-loupe hidden" width="104" height="104"></canvas>
+                    </div>
+                    <div class="grid-2">
+                        <button type="button" id="btnFfGrabFrame" class="btn-ghost">ใช้ภาพตอนหัวแตกใน Premiere</button>
+                        <button type="button" id="btnFfSaveCrop" class="btn-primary">บันทึกกรอบนี้เป็นไอคอน FF</button>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfAddFile" class="btn-xs btn-glass">+ เพิ่มจากไฟล์ PNG</button>
+                        <button type="button" id="btnFfTestFrame" class="btn-xs btn-glass">Test เฟรมนี้ (%)</button>
+                    </div>
+                    <label class="field">
+                        <span>ตำแหน่ง HUD ฟีฟาย (Preset ROI)</span>
+                        <select id="selFfRoiZone">
+                            <option value="ff_banner">แบนเนอร์ Kill / Headshot กลางล่าง (แนะนำ)</option>
+                            <option value="ff_killfeed">Kill-Feed มุมขวาบน</option>
+                            <option value="ff_crosshair">กลางจอ (จับตัวเลขดาเมจแดง/หัวแตก)</option>
+                        </select>
+                    </label>
+                    <div id="ffTemplateGallery" class="tpl-gallery"></div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>2 ตั้งเวลาตัด &amp; สแกน NVDEC AI</h3>
+                        <span class="chip chip-ai">Free Fire Preset</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>ก่อนหัวแตก (วิ)</span>
+                            <div class="stepper-box">
+                                <button type="button" class="step-btn" data-target="numFfPre" data-delta="-0.5">-</button>
+                                <input id="numFfPre" type="number" step="0.1" value="1.5" />
+                                <button type="button" class="step-btn" data-target="numFfPre" data-delta="0.5">+</button>
+                            </div>
+                        </label>
+                        <label class="field">
+                            <span>หลังหัวแตก (วิ)</span>
+                            <div class="stepper-box">
+                                <button type="button" class="step-btn" data-target="numFfPost" data-delta="-0.1">-</button>
+                                <input id="numFfPost" type="number" step="0.1" value="0.3" />
+                                <button type="button" class="step-btn" data-target="numFfPost" data-delta="0.1">+</button>
+                            </div>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>รวม Multi-Kill / Knock ต่อเนื่องถ้าห่าง (วิ)</span>
+                        <div class="stepper-box" style="max-width:170px;">
+                            <button type="button" class="step-btn" data-target="numFfMerge" data-delta="-0.5">-</button>
+                            <input id="numFfMerge" type="number" step="0.5" value="3" />
+                            <button type="button" class="step-btn" data-target="numFfMerge" data-delta="0.5">+</button>
+                        </div>
+                    </label>
+                    <div class="field">
+                        <div class="row-gap" style="justify-content:space-between;">
+                            <span>ความเข้มงวด: <strong id="lblFfStrict">70%</strong></span>
+                            <button type="button" id="btnFfRec70" class="btn-xs btn-glass">ค่าแนะนำ 70%</button>
+                        </div>
+                        <input id="rngFfStrict" type="range" min="35" max="95" step="1" value="70" />
+                    </div>
+                    <label class="field">
+                        <span>โหมดความเร็ว &amp; การใช้สเปค</span>
+                        <select id="selFfScanSpeed">
+                            <option value="eco">ประหยัดสเปค (2 fps · โหลดเครื่องต่ำ)</option>
+                            <option value="balanced" selected>สมดุลแนะนำ (3 fps · NVDEC GPU + ROI)</option>
+                            <option value="fine">ละเอียดสูง (5 fps · จับ One-Tap ไวสุด)</option>
+                        </select>
+                    </label>
+                    <div class="field">
+                        <span>แทร็กวิดีโอที่สแกน</span>
+                        <div id="ffTrackChecks" class="track-checks"></div>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkFfRegionLock" type="checkbox" checked />
+                            <span>Smart Region Lock (สแกนเฉพาะโซนไอคอน)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkFfAudioBoost" type="checkbox" checked />
+                            <span>Audio Boost (จับเสียงช็อตกัน/หัวแตก ±1 วิ)</span>
+                        </label>
+                    </div>
+                    <button type="button" id="btnFfScan" class="btn-primary full-w">🔥 สแกนหาหัวแตก / Knock</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>3 ช็อตหัวแตกที่พบ</h3>
+                        <span class="muted">คลิกเพื่อวาร์ปตรวจสอบ</span>
+                    </div>
+                    <div id="ffReviewList" class="review-list">
+                        <div class="empty-state">ยังไม่มีข้อมูล — กด "สแกนหาหัวแตก / Knock" เพื่อตรวจจับ</div>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Velocity / FX ณ จุดหัวแตก</span>
+                            <select id="selFfAutoFx">
+                                <option value="ff_onetap_velocity">⚡ One-Tap Velocity</option>
+                                <option value="ff_headshot_snap">💥 Headshot Red Snap</option>
+                                <option value="ff_icewall_whip">🧊 Ice Wall Whip</option>
+                                <option value="ff_squad_slowmo">👑 Squad Wipe Slow-Mo</option>
+                                <option value="none">ไม่ใส่ FX</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>รูปแบบการสร้างคลิป</span>
+                            <select id="selFfOutputMode">
+                                <option value="new_sequence">สร้าง Sequence ไฮไลท์ใหม่</option>
+                                <option value="overlay">รวมคลิปไฮไลท์ลง Timeline ปัจจุบัน</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfPlaceMarkers" class="btn-ghost" disabled>ปักธงบน timeline (0)</button>
+                        <button type="button" id="btnFfBuildClips" class="btn-accent" disabled>สร้างคลิปหัวแตกใน timeline (0)</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FREE FIRE SUB-TAB 2: VELOCITY & IMPACT FX -->
+            <section id="tab-ff-velocity" class="tab-pane" data-game="freefire">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Velocity &amp; Headshot Combos (ฟีฟาย)</h3>
+                        <span class="chip chip-ai">ตรงจังหวะเฟรม</span>
+                    </div>
+                    <div class="fx-grid">
+                        <button type="button" class="fx-btn" data-ff-fx="ff_onetap_velocity">
+                            <strong>⚡ One-Tap Velocity</strong>
+                            <span>เร่ง 220% วิ่งเข้า -&gt; สโลว์ตอนยิง + ซูมกระแทก</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-ff-fx="ff_headshot_snap">
+                            <strong>💥 Headshot Red Snap</strong>
+                            <span>ซูมกระแทก 128% + สั่นหน้าจอ + แฟลชคม</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-ff-fx="ff_icewall_whip">
+                            <strong>🧊 Ice Wall Whip</strong>
+                            <span>Whip กล้องซ้าย + เด้ง Scale ตั้งไอซ์วอไว</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-ff-fx="ff_squad_slowmo">
+                            <strong>👑 Squad Wipe 4-0 Slow-Mo</strong>
+                            <span>ดึงภาพนิ่งสโลว์หลังเก็บหมดตี้ + Fade</span>
+                        </button>
+                    </div>
+                    <div class="grid-3">
+                        <label class="field">
+                            <span>Zoom (<strong id="lblFfZoom">126</strong>%)</span>
+                            <input id="rngFfZoom" type="range" min="110" max="150" step="2" value="126" />
+                        </label>
+                        <label class="field">
+                            <span>Slow-Mo (<strong id="lblFfSlow">40</strong>%)</span>
+                            <input id="rngFfSlow" type="range" min="25" max="75" step="5" value="40" />
+                        </label>
+                        <label class="field">
+                            <span>Shake (<strong id="lblFfShake">20</strong>px)</span>
+                            <input id="rngFfShake" type="range" min="6" max="38" step="2" value="20" />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Batch ลง Velocity &amp; ซิงก์เพลง Montage</h3>
+                        <span class="chip chip-ai">Shared Core</span>
+                    </div>
+                    <button type="button" id="btnFfBatchFxHits" class="btn-primary full-w" disabled>⚡ ลง Velocity FX ตรงทุกช็อตหัวแตกที่สแกนเจอ</button>
+                    <p class="muted" style="margin:2px 0 0;">เชื่อมต่อไปใช้เครื่องมือเพลงและเสียงเอฟเฟกต์ในระบบเดียวกันได้ทันที:</p>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfJumpBeat" class="btn-ghost" style="flex:1;">🥁 เปิด Beat Sync เพลง</button>
+                        <button type="button" id="btnFfJumpMusic" class="btn-ghost" style="flex:1;">🎵 เลือกเพลง YT/TT/SP</button>
+                        <button type="button" id="btnFfJumpSfx" class="btn-ghost" style="flex:1;">🔊 SFX</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FREE FIRE SUB-TAB 3: FF CUT, HIGHLIGHT & SUBTITLE GLOSSARY -->
+            <section id="tab-ff-cut" class="tab-pane" data-game="freefire">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Free Fire Auto-Cut &amp; Travel</h3>
+                        <span class="chip chip-ai">Silero VAD + Action Guard</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>โหมดจัดการช่วงเงียบ/ฟาร์มของ</span>
+                            <select id="selFfCutMode">
+                                <option value="br_travel">Battle Royale (เร่งช่วงวิ่ง/ฟาร์ม 6x)</option>
+                                <option value="cs_round">Clash Squad (ตัดรอเริ่มรอบออก)</option>
+                                <option value="markers">ปักเฉพาะ Marker เตือนก่อนตัด</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>ความเร็ว Fast-Forward</span>
+                            <select id="selFfTravelSpeed">
+                                <option value="4">4x (พอดีตา)</option>
+                                <option value="6" selected>6x (แนะนำสำหรับวิ่งวง)</option>
+                                <option value="8">8x (ไวสุด)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfAnalyzeCut" class="btn-primary">วิเคราะห์ช่วงฟาร์ม/เงียบ</button>
+                        <button type="button" id="btnFfApplyCut" class="btn-accent" disabled>ตัด / เร่งช่วงฟาร์มจริง</button>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto-Highlight &amp; พจนานุกรมซับไทยฟีฟาย</h3>
+                        <span class="chip chip-warn">freefire_glossary.json</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>บริบทไฟต์ฟีฟาย</span>
+                            <select id="selFfCombatMode">
+                                <option value="all">ทุกจังหวะไฟต์ + Callout บูย่า</option>
+                                <option value="gunfight">ยิงหัว / One-Tap / M1887 / สไน</option>
+                                <option value="melee">ประชิด / ตั้งไอซ์วอ / โถมเข้าวง</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Min Score (<strong id="lblFfMinScore">50</strong>pt)</span>
+                            <input id="rngFfMinScore" type="range" min="25" max="85" step="5" value="50" />
+                        </label>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfScanHl" class="btn-primary">สแกนไฟต์คำศัพท์ฟีฟาย</button>
+                        <button type="button" id="btnFfPlaceHlMarkers" class="btn-ghost" disabled>ปัก Highlight Markers</button>
+                    </div>
+                    <div id="ffHlReviewList" class="review-list">
+                        <div class="empty-state">ตรวจจับคำว่า ลากหัว / วันแทป / ไอซ์วอ / ชุบหน่อย / BOOYAH!</div>
+                    </div>
+                    <button type="button" id="btnFfGenSub" class="btn-accent full-w">💬 ถอดซับไทยศัพท์ฟีฟายลง Premiere (SRT)</button>
+                    <div class="row-gap" style="margin-top:4px;flex-wrap:wrap;">
+                        <button type="button" class="btn-xs btn-glass" data-ff-callout="HEADSHOT!">Pop: HEADSHOT!</button>
+                        <button type="button" class="btn-xs btn-glass" data-ff-callout="ONE TAP!">Pop: ONE TAP!</button>
+                        <button type="button" class="btn-xs btn-glass" data-ff-callout="เก็บ 4!">Pop: เก็บ 4!</button>
+                        <button type="button" class="btn-xs btn-glass" data-ff-callout="BOOYAH!">Pop: BOOYAH!</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FREE FIRE SUB-TAB 4: SEQUENCE 2K 60FPS & TIKTOK 9:16 AI REFRAME -->
+            <section id="tab-ff-seq" class="tab-pane" data-game="freefire">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Sequence Free Fire: YouTube 2K &amp; TikTok 9:16</h3>
+                        <span class="chip chip-ai">Safe Audio Clock</span>
+                    </div>
+                    <div id="ffSeqStatusInfo" class="stats-bar">
+                        <span>Sequence: —</span>
+                        <span class="muted">รอ Sync</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>แพลตฟอร์ม &amp; ขนาดจอ</span>
+                            <select id="selFfSeqPreset">
+                                <option value="2560x1440@60">YouTube 2K 60fps (2560×1440)</option>
+                                <option value="1080x1920@60">TikTok / Shorts 9:16 (1080×1920)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>โหมด Sequence</span>
+                            <select id="selFfSeqApplyMode">
+                                <option value="apply_current">ปรับ Sequence ปัจจุบัน</option>
+                                <option value="create_new">สร้าง Sequence ใหม่</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>การจัดภาพ / Scale คลิป</span>
+                        <select id="selFfReframeMode">
+                            <option value="ai_center">AI Auto-Reframe 9:16 (ล็อกเป้าตัวละครกลางจออัตโนมัติ)</option>
+                            <option value="fill_178">ขยายคลิป 16:9 เต็มจอแนวตั้ง 9:16 (Scale 177.8%)</option>
+                            <option value="fit_1080_2k">ขยายคลิป 1080p เต็มจอ YouTube 2K (Scale 133.33%)</option>
+                            <option value="keep">ไม่ต้องเปลี่ยน Scale คลิปเดิม</option>
+                        </select>
+                    </label>
+                    <div class="btn-row">
+                        <button type="button" id="btnFfApplySeq" class="btn-primary" style="flex:1;">⚡ ใช้ค่า Sequence นี้</button>
+                        <button type="button" id="btnFfAiReframe916" class="btn-accent" style="flex:1;">🤖 แปลง TikTok 9:16 (AI ล็อกเป้า)</button>
+                    </div>
+                    <button type="button" id="btnFfRepairSeq" class="btn-ghost full-w">🔧 ซ่อม Sequence ค้าง / รีเซ็ต Audio Clock (48kHz)</button>
+                </div>
+            </section>
+
+            <!-- SUBTITLES STUDIO SUB-TAB 1: SCAN & VERIFY ACCURACY -->
+            <section id="tab-sub-scan" class="tab-pane" data-game="subtitles">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>1 สแกนคำพูดจากวิดีโอ (AI Whisper GPU)</h3>
+                        <span class="chip chip-ai">High Accuracy</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>ช่วงที่สแกน (Timeline Scope)</span>
+                            <select id="selSubScope">
+                                <option value="all_timeline_clips">ทั้ง Sequence (ทุกท่อนที่ตัดไว้ — แนะนำ)</option>
+                                <option value="selected_clip">เฉพาะคลิปที่เลือก / ใต้ Playhead</option>
+                                <option value="full_source">ไฟล์วิดีโอต้นฉบับเต็ม</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>AI Whisper Model</span>
+                            <select id="selSubModel">
+                                <option value="Vinxscribe/biodatlab-whisper-th-large-v3-faster">whisper-th-large-v3 (ไทยแม่นสุด)</option>
+                                <option value="Systran/faster-whisper-large-v3-turbo">large-v3-turbo (เร็ว + ไทย/อังกฤษดี)</option>
+                                <option value="large-v3">large-v3 (ความละเอียดสูงสุด)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>ภาษาในคลิป</span>
+                            <select id="selSubLanguage">
+                                <option value="th">ภาษาไทย (แนะนำ)</option>
+                                <option value="auto">อัตโนมัติ (ไทยผสมอังกฤษ)</option>
+                                <option value="en">English Only</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>พจนานุกรมบริบท (Glossary)</span>
+                            <select id="selSubGlossaryProfile">
+                                <option value="general">ภาษาไทยทั่วไป / Vlog / สตรีม</option>
+                                <option value="fivem">FiveM Roleplay</option>
+                                <option value="freefire">Free Fire (หัวแตก/ไอซ์วอ/BOOYAH)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Max คำต่อบรรทัด: <strong id="lblSubMaxWords">4</strong> คำ</span>
+                            <input id="rngSubMaxWords" type="range" min="1" max="8" step="1" value="4" />
+                        </label>
+                        <label class="field">
+                            <span>Max ตัวอักษร: <strong id="lblSubMaxChars">24</strong></span>
+                            <input id="rngSubMaxChars" type="range" min="12" max="36" step="2" value="24" />
+                        </label>
+                    </div>
+                    <div class="toggle-row">
+                        <label class="chk">
+                            <input id="chkSubVadGateSt" type="checkbox" checked />
+                            <span>Silero VAD + Anti-Hallucination (กันพูดวนซ้ำ / มโนตอนเสียงปืนดัง)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkSubIsolateSt" type="checkbox" />
+                            <span>Demucs แยกเสียงพูดออกจากเพลง/เสียงเกมก่อนถอด (แม่นสุดเวลาเพลงดัง)</span>
+                        </label>
+                        <label class="chk">
+                            <input id="chkSubSpeakerSt" type="checkbox" checked />
+                            <span>แยกสีข้อความตามผู้พูด (Speaker Diarization)</span>
+                        </label>
+                    </div>
+
+                    <details class="glossary-drawer">
+                        <summary>เพิ่มคำศัพท์เฉพาะ (แก้ไขคำที่ AI ชอบพิมพ์ผิด)</summary>
+                        <div class="glossary-add">
+                            <input id="txtSubGlossWrong" type="text" placeholder="คำที่ AI พิมพ์ผิด เช่น ชุปหน่อ" />
+                            <input id="txtSubGlossRight" type="text" placeholder="คำที่ถูกต้อง เช่น ชุบหน่อย" />
+                            <button type="button" id="btnSubGlossAdd" class="btn-xs btn-glass">+ เพิ่ม</button>
+                        </div>
+                        <div id="subGlossaryList" class="glossary-tags"></div>
+                    </details>
+
+                    <button type="button" id="btnSubRunScan" class="btn-primary full-w">🎙 1. สแกนคำพูดจากเสียงในวิดีโอ (AI GPU)</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>ตรวจเช็ก &amp; แก้คำพูดก่อนใส่ Text</h3>
+                        <span id="subTabStatsText" class="muted">0 บรรทัด</span>
+                    </div>
+                    <div id="subFilterPills" class="pill-bar">
+                        <button type="button" class="pill active" data-sub-filter="all">ทั้งหมด</button>
+                        <button type="button" class="pill" data-sub-filter="low_conf">⚠ ไม่มั่นใจ (&lt;70%)</button>
+                        <button type="button" class="pill" data-sub-filter="glossary">✓ แก้ด้วยศัพท์</button>
+                    </div>
+                    <div id="subTabReviewList" class="review-list">
+                        <div class="empty-state">กด "1. สแกนคำพูดจากวิดีโอ" แล้วคลิกเวลาเพื่อวาร์ปฟังและแก้คำได้ทุกบรรทัด</div>
+                    </div>
+                    <button type="button" id="btnSubGoPlaceTab" class="btn-accent full-w">ไปขั้นตอน 2: เลือกสไตล์ &amp; ใส่ Text ลงวิดีโอ ▸</button>
+                </div>
+            </section>
+
+            <!-- SUBTITLES STUDIO SUB-TAB 2: STYLE & PLACE TEXT / SRT / CENSOR -->
+            <section id="tab-sub-place" class="tab-pane" data-game="subtitles">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>2 ใส่ Text ลงในวิดีโอ (Premiere Pro)</h3>
+                        <span class="chip chip-ai">Auto .MOGRT / .SRT</span>
+                    </div>
+                    <label class="field">
+                        <span>เทมเพลต Text บน Timeline (.MOGRT ในเครื่อง)</span>
+                        <div class="row-gap">
+                            <select id="selSubMogrtPreset" style="flex:1;"></select>
+                            <button type="button" id="btnSubRefreshMogrts" class="btn-xs btn-glass" title="สแกนเทมเพลต Premiere ใหม่">↻</button>
+                        </div>
+                    </label>
+                    <label class="field">
+                        <span>หรือเลือกไฟล์ .MOGRT เอง (ถ้าไม่เลือกจะใช้เทมเพลตด้านบนอัตโนมัติ)</span>
+                        <div class="file-row">
+                            <input id="txtSubCustomMogrt" type="text" placeholder="อัตโนมัติ (Bold/Modern Web Caption.mogrt)..." readonly />
+                            <button type="button" id="btnSubBrowseMogrt" class="btn-xs btn-glass">เลือก...</button>
+                        </div>
+                    </label>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Video Track เป้าหมาย</span>
+                            <select id="selSubVideoTrack">
+                                <option value="1">V2 (เหนือฟุตเทจหลัก)</option>
+                                <option value="2">V3</option>
+                                <option value="3">V4</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>ตำแหน่งแนวตั้งบนจอ</span>
+                            <select id="selSubPosY">
+                                <option value="0">ตำแหน่งมาตรฐานของเทมเพลต (ล่าง)</option>
+                                <option value="0.06">ชิดขอบล่าง</option>
+                                <option value="-0.15">กลาง-ล่าง (TikTok / Shorts)</option>
+                                <option value="-0.32">กลางจอเด่นชัด (Hook)</option>
+                                <option value="-0.55">ด้านบนหน้าจอ</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>ขนาดตัวหนังสือ Scale (<strong id="lblSubTextScale">100</strong>%)</span>
+                            <input id="rngSubTextScale" type="range" min="70" max="150" step="5" value="100" />
+                        </label>
+                        <label class="chk" style="align-self:end;padding-bottom:6px;">
+                            <input id="chkSubPopAnim" type="checkbox" checked />
+                            <span>เด้ง Pop-In Scale (สไตล์ YouTube/TikTok)</span>
+                        </label>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnSubPlaceTextClips" class="btn-primary" style="flex:1;" disabled>🎬 2. ใส่ Text ลงแทร็กวิดีโอ (Pop-up Text Layer)</button>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnSubImportSrt" class="btn-accent" style="flex:1;" disabled>📄 นำเข้า Caption Track (.SRT) เข้า Premiere</button>
+                        <button type="button" id="btnSubExportSrt" class="btn-ghost" disabled>💾 Export .SRT</button>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>Auto-Censor Beep (ดูดคำต้องห้ามจากคำพูด)</h3>
+                        <span class="chip chip-warn">Beep + Mute</span>
+                    </div>
+                    <details class="glossary-drawer">
+                        <summary>เพิ่มคำต้องห้ามเพิ่มเติม</summary>
+                        <div class="glossary-add">
+                            <input id="txtSubCensorWord" type="text" placeholder="เพิ่มคำเซ็นเซอร์..." />
+                            <button type="button" id="btnSubCensorWordAdd" class="btn-xs btn-glass">+ เพิ่ม</button>
+                        </div>
+                        <div id="subCensorWordTags" class="glossary-tags"></div>
+                    </details>
+                    <div class="btn-row">
+                        <button type="button" id="btnSubCensorScan" class="btn-primary" disabled>สแกนคำหยาบจากซับ</button>
+                        <button type="button" id="btnSubCensorApply" class="btn-accent" disabled>วางเสียง Beep + Mute (0)</button>
+                    </div>
+                    <div id="subCensorList" class="review-list">
+                        <div class="empty-state">สแกนคำพูดในแท็บแรกก่อน แล้วกดตรวจคำต้องห้ามที่นี่</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- OTHER GAMES: ROADMAP -->
+            <section id="tab-other-roadmap" class="tab-pane" data-game="other-games">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>ขยายสู่เกมอื่นในอนาคต (Multi-Game Packs)</h3>
+                        <span class="chip chip-ai">Architecture Ready</span>
+                    </div>
+                    <p class="muted" style="margin:0;">
+                        รวมทุกเครื่องมือตัดต่อไว้แยกตามเกม — หมวดด้านบนใช้สลับ Workspace ของแต่ละเกม เพื่อให้แถบเครื่องมือย่อยไม่รกเมื่อเพิ่มเกมใหม่ในอนาคต
+                    </p>
+                    <div class="future-game-grid">
+                        <div class="future-game-item">
+                            <div class="fg-head">
+                                <strong>Valorant / CS2 / FPS</strong>
+                                <span class="chip">Planned</span>
+                            </div>
+                            <span class="muted">จับ Kill-Feed ปืน &amp; เสียง Headshot / Ace + Sync Montage ตามจังหวะดนตรี</span>
+                        </div>
+                        <div class="future-game-item">
+                            <div class="fg-head">
+                                <strong>PUBG / Apex / Warzone</strong>
+                                <span class="chip">Planned</span>
+                            </div>
+                            <span class="muted">สแกนไอคอน Knock / Squad Wipe + Fast-Forward ช่วงฟาร์มของ</span>
+                        </div>
+                        <div class="future-game-item">
+                            <div class="fg-head">
+                                <strong>RoV / LoL / MOBA</strong>
+                                <span class="chip">Planned</span>
+                            </div>
+                            <span class="muted">จับ Teamfight / Mega Kill + ซูมจังหวะสำคัญอัตโนมัติ</span>
+                        </div>
+                        <div class="future-game-item">
+                            <div class="fg-head">
+                                <strong>Story / Variety Co-op</strong>
+                                <span class="chip">Planned</span>
+                            </div>
+                            <span class="muted">จับเสียงหัวเราะ-กรี๊ด + Auto Thai Sub แยกสีหลายคน</span>
+                        </div>
+                    </div>
+                    <button type="button" id="btnBackToFiveM" class="btn-primary full-w" data-jump-game="fivem" data-jump-tab="cut">
+                        กลับไปหมวด FiveM ▸
+                    </button>
+                </div>
+            </section>
+
+            <!-- OTHER GAMES: SHARED CORE TOOLS -->
+            <section id="tab-other-shared" class="tab-pane" data-game="other-games">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>เครื่องมือ Core AI ที่ใช้ตัดต่อได้ทุกเกมตอนนี้</h3>
+                        <span class="chip chip-ai">Game-Agnostic</span>
+                    </div>
+                    <p class="muted" style="margin:0;">
+                        ฟีเจอร์ด้านล่างทำงานจากเสียงพูด Waveform และ Keyframes มาตรฐาน ใช้กับฟุตเทจเกมไหนก็ได้ทันที (กดเพื่อเปิดใช้งานในหมวด FiveM):
+                    </p>
+                    <div class="fx-grid">
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="cut">
+                            <strong>Auto-Cut &amp; Fast-Forward</strong>
+                            <span>ตัดช่วงเงียบ/เร่ง 4x–8x ช่วงเดิน</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="fx">
+                            <strong>1-Click FX &amp; .prfpset</strong>
+                            <span>ใส่ JayZ Studio 520 พรีเซ็ตได้ทุกเกม</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="beat">
+                            <strong>Pro Beat Sync</strong>
+                            <span>จับ Kick / Snare / Drop ตรงเฟรม</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="sub">
+                            <strong>Auto Thai Subtitle</strong>
+                            <span>ถอดซับไทย + Auto-Censor Beep</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="sfx">
+                            <strong>SFX Soundboard</strong>
+                            <span>คลังเสียง Meme + Auto-Ducking</span>
+                        </button>
+                        <button type="button" class="fx-btn" data-jump-game="fivem" data-jump-tab="seq">
+                            <strong>Sequence 2K 60fps</strong>
+                            <span>ตั้งค่า 2560×1440 @ 60fps &amp; Fit Scale</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- MUSIC SUB-TAB 1: LINK / SEARCH RESOLVER & DOWNLOAD -->
+            <section id="tab-music-fetch" class="tab-pane" data-game="music">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>ดึงเพลงจาก YouTube / TikTok / Spotify</h3>
+                        <span class="chip chip-ai">Link &amp; Search</span>
+                    </div>
+                    <div class="row-gap">
+                        <input id="txtMusicQuery" type="text" placeholder="วางลิงก์ YouTube / TikTok / Spotify หรือพิมพ์ชื่อเพลง..." />
+                        <button type="button" id="btnMusicResolve" class="btn-primary" style="flex-shrink:0;">ค้นหา / ดึง</button>
+                    </div>
+                    <div id="musicQuickVibes" class="pill-bar">
+                        <button type="button" class="pill" data-music-q="Phonk FiveM Montage No Copyright">Drift Phonk</button>
+                        <button type="button" class="pill" data-music-q="Trap Beat Montage Instrumental">Trap Montage</button>
+                        <button type="button" class="pill" data-music-q="Sad Emotional Beat Instrumental">Story / Sad</button>
+                        <button type="button" class="pill" data-music-q="Dark Tension Chase BGM">Tension</button>
+                    </div>
+                    <div class="review-head">
+                        <span id="musicResolveMeta" class="muted truncate"></span>
+                        <button type="button" id="btnMusicCheckAll" class="btn-xs btn-glass">ติ๊กทั้งหมด</button>
+                    </div>
+                    <div id="musicResolveList" class="review-list">
+                        <div class="empty-state">วางลิงก์ YouTube / TikTok / Spotify หรือพิมพ์ชื่อเพลงแล้วกดค้นหา (Spotify จะจับคู่ชื่อเพลงกับ YouTube อัตโนมัติ)</div>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>ตั้งค่าไฟล์ &amp; Trim ท่อนเพลงก่อนโหลด</h3>
+                        <span class="chip">48kHz Stereo</span>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>รูปแบบไฟล์ (Format)</span>
+                            <select id="selMusicFormat">
+                                <option value="wav">WAV 48kHz (แนะนำ Premiere)</option>
+                                <option value="mp3">MP3 320kbps (ประหยัดพื้นที่)</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>แท็กฟีลเพลง (Vibe Tag)</span>
+                            <select id="selMusicVibe">
+                                <option value="">ไม่ระบุแท็ก</option>
+                                <option value="Phonk / Hype">Phonk / Hype</option>
+                                <option value="Montage / Drill">Montage / Drill</option>
+                                <option value="Story / Sad">Story / Sad</option>
+                                <option value="Tension / Fight">Tension / Fight</option>
+                                <option value="Chill / Vlog">Chill / Vlog</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>เริ่มตัดที่วินาที (Start s)</span>
+                            <input id="numMusicTrimStart" type="number" min="0" step="1" value="0" />
+                        </label>
+                        <label class="field">
+                            <span>จบที่วินาที (0 = ทั้งเพลง)</span>
+                            <input id="numMusicTrimEnd" type="number" min="0" step="1" value="0" />
+                        </label>
+                    </div>
+                    <label class="chk">
+                        <input id="chkMusicDownloadInst" type="checkbox" />
+                        <span>แยกดนตรีไร้เสียงร้องอัตโนมัติหลังโหลด (Demucs GPU Instrumental)</span>
+                    </label>
+                    <button type="button" id="btnMusicDownloadSelected" class="btn-accent full-w" disabled>⬇ ดาวน์โหลดเพลงที่เลือกเข้าคลัง</button>
+                </div>
+            </section>
+
+            <!-- MUSIC SUB-TAB 2: LIBRARY, INSTRUMENTAL & TIMELINE DECK -->
+            <section id="tab-music-library" class="tab-pane" data-game="music">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>คลังเพลง &amp; ★ Favorites</h3>
+                        <div class="row-gap">
+                            <span id="musicCountBadge" class="chip chip-ai">0 เพลง</span>
+                            <button type="button" id="btnMusicPickFolder" class="btn-xs btn-glass">โฟลเดอร์...</button>
+                            <button type="button" id="btnMusicRefreshLib" class="btn-xs btn-glass" title="สแกนคลังเพลงใหม่">↻</button>
+                        </div>
+                    </div>
+                    <div class="sfx-toolbar">
+                        <input id="txtMusicLibSearch" type="text" placeholder="ค้นหาเพลงในคลัง..." />
+                        <span id="lblMusicFolder" class="muted truncate">music/</span>
+                    </div>
+                    <div id="musicVibePills" class="pill-bar"></div>
+                    <div id="musicLibraryList" class="review-list">
+                        <div class="empty-state">ยังไม่มีเพลงในคลัง — ดึงเพลงจากแท็บ "ดึงเพลง / ค้นหา" ก่อน</div>
+                    </div>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>พรีวิว &amp; ส่งเข้า Timeline</h3>
+                        <span id="lblSelectedMusicTitle" class="muted truncate" style="max-width:170px;">เลือกเพลงด้านบน</span>
+                    </div>
+                    <audio id="musicPreviewAudio" class="music-audio-player" controls></audio>
+                    <label class="field">
+                        <span>เวอร์ชันเสียงที่จะฟัง / วางลง Timeline</span>
+                        <select id="selMusicVersion">
+                            <option value="original">Original (มีเสียงร้อง + ดนตรีครบ)</option>
+                            <option value="instrumental">Instrumental (ไม่มีเสียงร้อง)</option>
+                        </select>
+                    </label>
+                    <div class="grid-2">
+                        <label class="field">
+                            <span>Audio Track (BGM)</span>
+                            <select id="selMusicTargetTrack">
+                                <option value="1">A2 (BGM)</option>
+                                <option value="2">A3</option>
+                                <option value="3">A4</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>ตำแหน่งวาง</span>
+                            <select id="selMusicStartMode">
+                                <option value="playhead">ที่ Playhead ปัจจุบัน</option>
+                                <option value="timeline_start">หัว Timeline (00:00)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="grid-3">
+                        <label class="field">
+                            <span>BGM (<strong id="lblMusicGainDb">-10</strong> dB)</span>
+                            <input id="rngMusicGainDb" type="range" min="-28" max="0" step="1" value="-10" />
+                        </label>
+                        <label class="field">
+                            <span>Fade In (s)</span>
+                            <input id="numMusicFadeIn" type="number" min="0" max="10" step="0.5" value="0" />
+                        </label>
+                        <label class="field">
+                            <span>Fade Out (s)</span>
+                            <input id="numMusicFadeOut" type="number" min="0" max="10" step="0.5" value="2.0" />
+                        </label>
+                    </div>
+                    <label class="chk">
+                        <input id="chkMusicAutoDuck" type="checkbox" checked />
+                        <span>Auto-Ducking ลดเสียงเพลงอัตโนมัติช่วงมีคนพูด (Speech Track)</span>
+                    </label>
+                    <div class="btn-row">
+                        <button type="button" id="btnMusicMakeInst" class="btn-ghost" disabled>🎛 แยกเฉพาะดนตรี (Demucs GPU)</button>
+                        <button type="button" id="btnMusicPlaceTimeline" class="btn-primary" disabled>🎬 วางเพลงลง Timeline</button>
+                    </div>
+                    <button type="button" id="btnMusicSendToBeat" class="btn-accent full-w" disabled>🎵 ส่งเข้า Beat Sync (วิเคราะห์ BPM &amp; Drop)</button>
+                </div>
+            </section>
+
+            <!-- PERFORMANCE SUB-TAB 1: HARDWARE SCAN & PREMIERE SETTINGS -->
+            <section id="tab-perf-tune" class="tab-pane" data-game="performance">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>สเปคเครื่อง &amp; ตั้งค่า Premiere Pro แนะนำ</h3>
+                        <div class="row-gap">
+                            <span id="perfTierBadge" class="chip chip-ai">รอสแกน</span>
+                            <button type="button" id="btnPerfScanSystem" class="btn-xs btn-glass">↻ สแกนสเปค</button>
+                        </div>
+                    </div>
+                    <div id="perfSpecGrid" class="perf-spec-grid">
+                        <div class="empty-state">กำลังตรวจสเปคคอม...</div>
+                    </div>
+                    <div id="perfRecBox" class="q-log-box">
+                        กด <strong>↻ สแกนสเปค</strong> เพื่อคำนวณค่า RAM Allocation, GPU CUDA และ Playback Resolution ที่เหมาะกับเครื่องนี้
+                    </div>
+                    <span id="lblPerfPrefsPath" class="muted truncate" style="font-size:10px;"></span>
+                    <button type="button" id="btnPerfApplyPrefs" class="btn-primary full-w" disabled>⚡ Backup &amp; ปรับ Premiere Pro Prefs ให้เข้ากับคอมนี้</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>แก้ค้าง / แลคแบบ Live (มีผลทันที)</h3>
+                        <span class="chip">Premiere Live Fix</span>
+                    </div>
+                    <div class="grid-2">
+                        <button type="button" id="btnPerfRepairClock" class="btn-ghost">🔧 ซ่อม Sequence ค้าง (Audio Clock)</button>
+                        <button type="button" id="btnPerfUnloadVram" class="btn-ghost">🧹 คืน GPU VRAM ทันที</button>
+                    </div>
+                    <button type="button" id="btnPerfCheckMedia" class="btn-accent full-w">🔍 ตรวจไฟล์คลิปปัจจุบัน (เช็ก VFR / Codec หนักเครื่อง)</button>
+                    <div id="perfMediaHealthBox" class="q-log-box">
+                        คลิกปุ่มด้านบนเพื่อตรวจว่าคลิป OBS/เกมใน Timeline เป็น VFR หรือ Codec หนักที่เป็นสาเหตุของอาการกระตุกหรือไม่
+                    </div>
+                </div>
+            </section>
+
+            <!-- PERFORMANCE SUB-TAB 2: DEEP CACHE CLEANER & GPU PROXY -->
+            <section id="tab-perf-cache" class="tab-pane" data-game="performance">
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>🧹 ล้างแคช Premiere Pro &amp; AI Cache</h3>
+                        <div class="row-gap">
+                            <span id="perfCacheTotalBadge" class="chip chip-warn">รวม — MB</span>
+                            <button type="button" id="btnPerfRefreshCache" class="btn-xs btn-glass" title="สแกนขนาดแคชใหม่">↻</button>
+                        </div>
+                    </div>
+                    <p class="muted" style="margin:0;">
+                        ปลอดภัยกับโปรเจกต์ที่เปิดอยู่ — ระบบจะข้ามไฟล์ที่ Premiere Pro กำลังล็อกใช้งานอยู่โดยอัตโนมัติ
+                    </p>
+                    <div class="q-check-stack">
+                        <label class="chk perf-cache-row">
+                            <input id="chkCleanMediaCache" type="checkbox" checked />
+                            <span>Adobe Media Cache &amp; Media Cache Files</span>
+                            <strong id="lblCacheMediaSize" class="perf-size">—</strong>
+                        </label>
+                        <label class="chk perf-cache-row">
+                            <input id="chkCleanPeakFiles" type="checkbox" checked />
+                            <span>Adobe Peak Files (.pek Waveform)</span>
+                            <strong id="lblCachePeakSize" class="perf-size">—</strong>
+                        </label>
+                        <label class="chk perf-cache-row">
+                            <input id="chkCleanQorexCache" type="checkbox" checked />
+                            <span>QoreX AI Cache (.cache/*.json)</span>
+                            <strong id="lblCacheQorexSize" class="perf-size">—</strong>
+                        </label>
+                        <label class="chk perf-cache-row">
+                            <input id="chkCleanVram" type="checkbox" checked />
+                            <span>คืน GPU VRAM ของ Persistent AI Worker</span>
+                            <strong class="perf-size">GPU</strong>
+                        </label>
+                    </div>
+                    <button type="button" id="btnPerfCleanCaches" class="btn-primary full-w">🧹 ล้างแคชที่ติ๊กไว้ทั้งหมด</button>
+                </div>
+
+                <div class="card glass-card">
+                    <div class="card-head">
+                        <h3>⚡ 1-Click Fast Proxy (GPU NVENC)</h3>
+                        <span class="chip chip-ai">ตัดลื่น Export คมเดิม</span>
+                    </div>
+                    <p class="muted" style="margin:0;">
+                        แปลงคลิปหลักใน Timeline เป็นไฟล์ Proxy ความละเอียดเบา (CFR แก้ VFR ในตัว) แล้วเชื่อมเข้าคลิปใน Premiere อัตโนมัติ (ตอน Export ยังใช้ไฟล์ 2K/4K ต้นฉบับ 100%)
+                    </p>
+                    <label class="field">
+                        <span>ความละเอียด Proxy</span>
+                        <select id="selProxyHeight">
+                            <option value="720" selected>720p (ลื่นสุดแนะนำ — 60fps สบาย)</option>
+                            <option value="540">540p (เบาพิเศษสำหรับคอมสเปคกลาง/คลิป 4K)</option>
+                            <option value="1080">1080p (ชัดขึ้นแต่ยังเบากว่า 2K/4K)</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btnPerfMakeProxy" class="btn-accent full-w">⚡ สร้าง Fast Proxy &amp; เชื่อมเข้า Premiere</button>
+                </div>
+            </section>
+        </main>
+
+        <footer class="status-footer glass-footer">
+            <span id="footerLog">พร้อมใช้งาน — เปิด Sequence ใน Premiere Pro 2026 แล้วกด ↻ Sync</span>
+        </footer>
+    </div>
+
+    <!-- Job Queue, 1-Click Pipeline & Batch Slide-Over Drawer -->
+    <div id="queueDrawerBackdrop" class="qdrawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="queueDrawer" class="qdrawer" aria-label="Job Queue & Automation">
+        <div class="qdrawer-head">
+            <div class="qdrawer-title">
+                <strong>📋 Queue &amp; Automation</strong>
+                <span class="chip chip-ai">Persistent Worker</span>
+            </div>
+            <button type="button" id="btnCloseQueueDrawer" class="btn-xs btn-glass" title="ปิด (Esc)">✕</button>
+        </div>
+
+        <div class="qdrawer-tabs" role="tablist">
+            <button type="button" class="qdrawer-tab active" data-qtab="queue">คิวงาน (Queue)</button>
+            <button type="button" class="qdrawer-tab" data-qtab="pipeline">🚀 1-Click Pipeline</button>
+            <button type="button" class="qdrawer-tab" data-qtab="batch">📦 Batch หลายไฟล์</button>
+        </div>
+
+        <div class="qdrawer-body">
+            <!-- PANE 1: LIVE JOB QUEUE -->
+            <div id="qpane-queue" class="qdrawer-pane active">
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>กำลังทำงาน (Active)</span>
+                        <button type="button" id="btnQueueCancelAll" class="btn-xs btn-danger">ยกเลิกทั้งหมด</button>
+                    </div>
+                    <div id="qActiveContainer"></div>
+                </div>
+
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>คิวรอทำงาน (Pending)</span>
+                        <span id="qPendingCount" class="muted">0 งาน</span>
+                    </div>
+                    <div id="qPendingList" class="q-list"></div>
+                </div>
+
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>ประวัติล่าสุด (History)</span>
+                        <button type="button" id="btnQueueClearHist" class="btn-xs btn-glass">ล้างประวัติ</button>
+                    </div>
+                    <div id="qHistoryList" class="q-list"></div>
+                </div>
+            </div>
+
+            <!-- PANE 2: 1-CLICK PIPELINE MACRO -->
+            <div id="qpane-pipeline" class="qdrawer-pane">
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>ขั้นตอนที่จะรันต่อเนื่อง (คลิปปัจจุบัน)</span>
+                    </div>
+                    <div class="q-check-stack">
+                        <label class="chk"><input id="chkPipeVad" type="checkbox" checked /><span>1. Auto-Cut Silence (Silero VAD + Action Guard)</span></label>
+                        <label class="chk"><input id="chkPipeSub" type="checkbox" checked /><span>2. Auto Thai Subtitle (Whisper GPU + PyThaiNLP)</span></label>
+                        <label class="chk"><input id="chkPipeHighlight" type="checkbox" checked /><span>3. Auto Highlight Fusion (ใช้คำจากซับช่วยจับ)</span></label>
+                        <label class="chk"><input id="chkPipeCensor" type="checkbox" checked /><span>4. Auto Censor Scan (ตรวจคำหยาบจากซับ)</span></label>
+                    </div>
+                </div>
+
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>Safe Auto-Apply ลง Timeline</span>
+                        <span class="chip">ปลอดภัย</span>
+                    </div>
+                    <div class="q-check-stack">
+                        <label class="chk"><input id="chkPipeAutoMarkers" type="checkbox" checked /><span>ปัก Markers อัตโนมัติ (Cut Preview + Highlight)</span></label>
+                        <label class="chk"><input id="chkPipeAutoSrt" type="checkbox" /><span>นำเข้าไฟล์ SRT เข้า Project / Caption Track ทันที</span></label>
+                        <label class="chk"><input id="chkPipeAutoRipple" type="checkbox" /><span>ตัด Ripple Delete จริงทันที (ระวัง: เปลี่ยนเวลา Timeline)</span></label>
+                    </div>
+                </div>
+
+                <button type="button" id="btnRunPipeline" class="btn-primary full-w">🚀 รัน 1-Click Pipeline</button>
+                <div id="pipelineStatusLog" class="q-log-box">เลือกขั้นตอนที่ต้องการแล้วกดรัน — ผลลัพธ์จะอัปเดตเข้าทุกแท็บพร้อม Review ทันที</div>
+            </div>
+
+            <!-- PANE 3: MULTI-FILE / TIMELINE BATCH -->
+            <div id="qpane-batch" class="qdrawer-pane">
+                <div class="qsection">
+                    <div class="qsection-head">
+                        <span>ไฟล์ / คลิปในคิว Batch</span>
+                        <span id="batchCountBadge" class="chip chip-ai">0 ไฟล์</span>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" id="btnBatchAddFile" class="btn-xs btn-glass">+ เพิ่มไฟล์...</button>
+                        <button type="button" id="btnBatchPullTimeline" class="btn-xs btn-glass">+ ดึงจาก Timeline</button>
+                        <button type="button" id="btnBatchClear" class="btn-xs btn-glass">ล้าง</button>
+                    </div>
+                    <label class="field" style="margin-top:6px;">
+                        <span>คำสั่งที่จะรันกับทุกไฟล์ในคิว</span>
+                        <select id="selBatchAction">
+                            <option value="sub">Auto Thai Subtitle (+ Export .srt ข้างไฟล์)</option>
+                            <option value="vad">Auto-Cut Silence (วิเคราะห์ &amp; เก็บแคชพร้อมใช้)</option>
+                            <option value="highlight">Auto Highlight Scan (วิเคราะห์ &amp; เก็บแคช)</option>
+                            <option value="beat">Beat Sync Analysis (วิเคราะห์ BPM &amp; Drop)</option>
+                            <option value="full">Full Analyze (VAD + Sub + SRT + Highlight)</option>
+                        </select>
+                    </label>
+                    <div id="batchFileList" class="q-list" style="margin-top:6px;"></div>
+                </div>
+                <button type="button" id="btnRunBatch" class="btn-accent full-w" disabled>▶ เริ่มรัน Batch ทั้งหมด</button>
+            </div>
+        </div>
+    </aside>
+
+    <script src="js/cep-bridge.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/waveform.js"></script>
+    <script src="js/ai-client.js"></script>
+    <script src="js/job-queue.js"></script>
+    <script src="js/sfx-manager.js"></script>
+    <script src="js/kill-scanner.js"></script>
+    <script src="js/freefire-tools.js"></script>
+    <script src="js/prfpset-browser.js"></script>
+    <script src="js/music-manager.js"></script>
+    <script src="js/perf-manager.js"></script>
+    <script src="js/creator-tools.js"></script>
+    <script src="js/glass-ui.js"></script>
+    <script src="js/subtitles-manager.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "qorex-plugin",
+  "version": "1.0.0",
+  "description": "QoreX Plugin - GPU AI-powered Adobe Premiere Pro 2026 CEP assistant for FiveM editing",
+  "private": true,
+  "scripts": {
+    "test:host": "node tests/test_host_es3.js",
+    "test:ai": "python -m unittest discover -s tests -p \"test_*.py\" -v",
+    "preview": "node -e \"console.log('Open client/index.html in browser or run install.ps1 for Premiere Pro 2026')\""
+  }
+}

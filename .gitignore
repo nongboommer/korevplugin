@@ -1,0 +1,14 @@
+# ---- Heavy local media & generated data (keep out of git) ----
+music/
+.cache/
+
+# ---- Portable binaries downloaded by setup-deps.ps1 ----
+bin/*.exe
+
+# ---- Isolated Python environment & download tools ----
+ai-engine/.venv/
+ai-engine/.tools/
+
+# ---- Python bytecode ----
+__pycache__/
+*.py[cod]

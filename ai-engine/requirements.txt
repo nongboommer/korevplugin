@@ -1,0 +1,22 @@
+# Core numerical & media processing
+numpy>=1.26.0
+scipy>=1.11.0
+soundfile>=0.12.1
+opencv-python>=4.9.0
+
+# AI Speech & Thai NLP
+faster-whisper>=1.1.0
+pythainlp>=5.0.0
+rapidfuzz>=3.6.0
+ctranslate2>=4.5.0
+
+# Audio analysis & stem separation
+librosa>=0.10.2
+demucs>=4.0.1
+silero-vad>=5.1.2
+
+# Music URL & Search Resolver (YouTube / TikTok / Spotify Metadata)
+yt-dlp>=2025.1.15
+
+# HTTP client (Spotify oEmbed / metadata page fetch in music_fetcher.py)
+requests>=2.32.0

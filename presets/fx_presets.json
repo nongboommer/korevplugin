@@ -1,0 +1,86 @@
+{
+  "fx": {
+    "zoom_punch": {
+      "label": "Zoom Punch",
+      "scale_start": 100,
+      "scale_peak": 122,
+      "scale_end": 100,
+      "attack_frames": 3,
+      "release_frames": 10
+    },
+    "screen_shake": {
+      "label": "Screen Shake",
+      "intensity_px": 18,
+      "rotation_deg": 2.2,
+      "duration_frames": 12,
+      "frequency_hz": 24
+    },
+    "impact_flash": {
+      "label": "Impact Flash",
+      "peak_opacity_drop": 15,
+      "brightness_boost": 75,
+      "duration_frames": 5
+    },
+    "speed_ramp": {
+      "label": "Speed Ramp (Montage)",
+      "fast_speed_pct": 220,
+      "slow_speed_pct": 45,
+      "ramp_frames": 12
+    },
+    "crt_glitch": {
+      "label": "CRT / Glitch Pulse",
+      "jitter_px": 14,
+      "scale_pop": 106,
+      "duration_frames": 8
+    },
+    "motion_blur_whip": {
+      "label": "Whip / Motion Blur",
+      "blur_length": 45,
+      "direction_deg": 90,
+      "duration_frames": 8
+    },
+    "combat_impact": {
+      "label": "Combat Impact (Zoom+Shake+Flash)",
+      "scale_peak": 128,
+      "intensity_px": 24,
+      "rotation_deg": 2.6,
+      "duration_frames": 10
+    },
+    "ko_slowmo": {
+      "label": "KO / Downed Slow-Mo",
+      "slow_speed_pct": 40,
+      "ramp_frames": 18,
+      "peak_opacity_drop": 45
+    },
+    "story_tension": {
+      "label": "Story Tension Push-In",
+      "scale_end": 116,
+      "duration_frames": 36
+    }
+  },
+  "reframe_layouts": {
+    "center_track": {
+      "label": "AI Auto-Track Subject (9:16)",
+      "width": 1080,
+      "height": 1920,
+      "smoothing": 0.14
+    },
+    "split_facecam": {
+      "label": "Gameplay + Facecam Split (9:16)",
+      "width": 1080,
+      "height": 1920,
+      "facecam_box": { "x": 0.02, "y": 0.72, "w": 0.24, "h": 0.25 }
+    },
+    "pinned_killfeed": {
+      "label": "PvP + Pinned Kill-Feed Top (9:16)",
+      "width": 1080,
+      "height": 1920,
+      "killfeed_box": { "x": 0.70, "y": 0.04, "w": 0.28, "h": 0.18 }
+    },
+    "blur_bg_16_9": {
+      "label": "16:9 Full Frame + Blurred BG (9:16)",
+      "width": 1080,
+      "height": 1920
+    }
+  }
+}

@@ -1,0 +1,421 @@
+/* Creator Automation: Beat-Sync Auto-Montage, 1-Click Short Factory & Auto Titles/Chapters/Memes */
+(function (global) {
+    "use strict";
+
+    var $ = function (id) { return document.getElementById(id); };
+    var fs = global.CepBridge.nodeFs;
+    var path = global.CepBridge.nodePath;
+
+    var deps = {
+        setFooter: function () {},
+        setProgress: function () {},
+        getSourceMedia: function () { return null; },
+        getSeqContext: function () { return null; },
+        getSubCues: function () { return null; },
+        getHighlights: function () { return null; },
+        getBeatResult: function () { return null; },
+        getCombatMode: function () { return "all"; },
+        getSpeechTrack: function () { return "0"; }
+    };
+
+    var lastMemeHits = [];
+
+    function fmtTime(sec) {
+        var s = Math.max(0, Number(sec || 0));
+        var m = Math.floor(s / 60);
+        var rem = (s % 60).toFixed(1);
+        return (m < 10 ? "0" : "") + m + ":" + (Number(rem) < 10 ? "0" : "") + rem;
+    }
+
+    function escapeHtml(s) {
+        return String(s || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function collectAvailableHighlights() {
+        var killItems = (global.KillScanner && global.KillScanner.getEnabledHighlights)
+            ? global.KillScanner.getEnabledHighlights()
+            : [];
+        if (killItems && killItems.length > 0) {
+            return { sourceLabel: "Kill Scanner (" + killItems.length + " ช็อต)", items: killItems, kind: "kill" };
+        }
+        var src = deps.getSourceMedia();
+        var hlRes = deps.getHighlights();
+        var aiItems = ((hlRes && hlRes.highlights) || []).filter(function (h) { return h._enabled !== false; });
+        if (aiItems.length > 0 && src && src.path) {
+            var mapped = aiItems.map(function (h) {
+                return {
+                    media_path: src.path,
+                    media_in: Math.max(0, Number(h.start || 0)),
+                    media_out: Math.max(Number(h.start || 0) + 2.5, Number(h.end || 0)),
+                    trigger_media_times: [Number(h.peak_time || h.start || 0)],
+                    kill_count: 1,
+                    peak_score: Number(h.score || 75),
+                    label: h.label || "Highlight"
+                };
+            });
+            return { sourceLabel: "AI Highlight (" + mapped.length + " ช็อต)", items: mapped, kind: "ai" };
+        }
+        return { sourceLabel: "ยังไม่มีไฮไลท์ (สแกนแท็บ Cut/Kill ก่อน)", items: [], kind: "none" };
+    }
+
+    function refreshSourceLists() {
+        var avail = collectAvailableHighlights();
+        var sumEl = $("montageSourceSummary");
+        if (sumEl) {
+            var musicSel = (global.MusicManager && global.MusicManager.getSelectedTrack) ? global.MusicManager.getSelectedTrack() : null;
+            var songName = (musicSel && musicSel.item) ? (" · เพลง: " + musicSel.item.title) : "";
+            sumEl.textContent = avail.sourceLabel + songName;
+        }
+    }
+
+    /* ---------------- 1. BEAT-SYNC AUTO-MONTAGE BUILDER ---------------- */
+    function runBeatSyncMontage() {
+        var avail = collectAvailableHighlights();
+        if (avail.items.length === 0) {
+            deps.setFooter("ยังไม่มีคลิปไฮไลท์ — กรุณาสแกน Kill (🎯) หรือ Highlight (✂) ก่อนสร้าง Montage", true);
+            return;
+        }
+        var musicSel = (global.MusicManager && global.MusicManager.getSelectedTrack) ? global.MusicManager.getSelectedTrack() : null;
+        var beatRes = deps.getBeatResult();
+        var src = deps.getSourceMedia();
+        var musicPath = (musicSel && musicSel.filePath) ? musicSel.filePath : (src ? src.path : "");
+
+        if (!beatRes && !musicPath) {
+            deps.setFooter("กรุณาวิเคราะห์ Beat หรือเลือกเพลงจากหมวด Music ก่อนครับ", true);
+            return;
+        }
+        if (!fs || !path) { return; }
+
+        var cacheDir = path.join(global.CepBridge.getExtensionRoot(), ".cache");
+        fs.mkdirSync(cacheDir, { recursive: true });
+        var cfgPath = path.join(cacheDir, "montage_plan_cfg.json");
+        var ctx = deps.getSeqContext();
+        var fps = (ctx && ctx.fps) ? ctx.fps : 60;
+
+        fs.writeFileSync(cfgPath, JSON.stringify({
+            highlights: avail.items,
+            beats_data: beatRes || null,
+            music_path: musicPath,
+            mode: $("selMontageMode").value || "drops_and_kicks",
+            beats_per_clip: Number($("selMontageBeatsPerClip").value || 4),
+            intro_buildup_sec: 2.8,
+            fps: fps
+        }), "utf8");
+
+        deps.setProgress(true, 20, "กำลังคำนวณจุดตัด Kill ให้ชน Beat / Drop เพลงพอดี...");
+        global.AiClient.runCommand("montage-plan", ["--config-json", cfgPath]).then(function (res) {
+            var plan = res.data;
+            var fxChoice = $("selMontageFx").value;
+            var prfpsetId = $("selKillPrfpset") ? $("selKillPrfpset").value : "";
+            var fetchPreset = (fxChoice === "use_kill_prfpset" && prfpsetId && global.PrfpsetBrowser)
+                ? global.PrfpsetBrowser.getDetailById(prfpsetId)
+                : Promise.resolve(null);
+
+            return fetchPreset.then(function (presetDetail) {
+                var fxType = fxChoice === "use_kill_prfpset" ? ($("selKillAutoFx") ? $("selKillAutoFx").value || "zoom_punch" : "zoom_punch") : fxChoice;
+                deps.setProgress(true, 78, "กำลังประกอบ Sequence Beat-Sync Montage ใน Premiere...");
+                return global.CepBridge.callHost("buildBeatSyncMontage", [
+                    plan,
+                    {
+                        autoFx: fxType,
+                        autoPrfpset: presetDetail,
+                        musicPath: musicPath,
+                        musicTrackIndex: 1,
+                        gainDb: -6,
+                        duckUnderSpeech: false
+                    }
+                ]);
+            });
+        }).then(function (out) {
+            deps.setProgress(false);
+            deps.setFooter(
+                "สร้าง Beat-Sync Montage '" + out.sequenceName + "' สำเร็จ (" + out.builtCount + " คลิป | FX " + out.fxApplied + " จุด" +
+                (out.musicPlaced ? " + เพลงตรง Drop" : "") + ")"
+            );
+        }).catch(function (err) {
+            deps.setProgress(false);
+            deps.setFooter(err.message, true);
+        });
+    }
+
+    /* ---------------- 2. AUTO-TITLE, CHAPTERS & MEME CALLOUT ---------------- */
+    function renderMemeReview(src) {
+        var list = $("memeReviewList");
+        if (!list) { return; }
+        list.innerHTML = "";
+
+        if (!lastMemeHits || lastMemeHits.length === 0) {
+            list.innerHTML = '<div class="empty-state">ไม่พบคำฮา / Callout — ลองถอดซับไทยหรือสแกน Highlight ด้านบนก่อนครับ</div>';
+            $("btnApplyMemeFxBatch").disabled = true;
+            return;
+        }
+
+        $("btnApplyMemeFxBatch").disabled = false;
+        lastMemeHits.forEach(function (mm) {
+            mm._enabled = mm._enabled !== false;
+            var offset = src ? (src.clipSeqStart - src.clipMediaIn) : 0;
+            var seqT = Math.max(0, Number(mm.time || 0) + offset);
+
+            var row = document.createElement("div");
+            row.className = "review-row";
+            row.style.borderLeftColor = mm.category === "kill_brag" ? "#ef4444" : (mm.category === "panic_laugh" ? "#fbbf24" : "#38bdf8");
+            row.innerHTML =
+                '<input type="checkbox" ' + (mm._enabled ? "checked" : "") + ' />' +
+                '<span class="time-link">' + fmtTime(seqT) + '</span>' +
+                '<input class="sub-edit-input" type="text" value="' + escapeHtml(mm.callout_text) + '" />' +
+                '<span class="conf-pill">' + escapeHtml(mm.fx_type) + '</span>';
+
+            var chk = row.querySelector('input[type="checkbox"]');
+            chk.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                mm._enabled = chk.checked;
+            });
+            var inp = row.querySelector(".sub-edit-input");
+            inp.addEventListener("input", function () {
+                mm.callout_text = inp.value;
+            });
+            inp.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+            });
+            row.addEventListener("click", function () {
+                global.CepBridge.callHost("seekPlayhead", [seqT]).catch(function () {});
+            });
+            list.appendChild(row);
+        });
+    }
+
+    function runGenerateCreatorMeta() {
+        var subRes = deps.getSubCues();
+        var hlRes = deps.getHighlights();
+        var cues = (subRes && subRes.cues) ? subRes.cues : null;
+        var hls = (hlRes && hlRes.highlights) ? hlRes.highlights : null;
+        if (!cues && !hls) {
+            deps.setFooter("กรุณาถอดซับไทย หรือสแกน Highlight ก่อนสร้าง Title / Chapters ครับ", true);
+            return;
+        }
+        if (!fs || !path) { return; }
+
+        var cacheDir = path.join(global.CepBridge.getExtensionRoot(), ".cache");
+        fs.mkdirSync(cacheDir, { recursive: true });
+        var args = ["--combat-mode", deps.getCombatMode() || "all"];
+
+        if (cues) {
+            var cuesPath = path.join(cacheDir, "creator_cues_tmp.json");
+            fs.writeFileSync(cuesPath, JSON.stringify(cues), "utf8");
+            args.push("--cues-json", cuesPath);
+        }
+        if (hls) {
+            var hlPath = path.join(cacheDir, "creator_hls_tmp.json");
+            fs.writeFileSync(hlPath, JSON.stringify(hls), "utf8");
+            args.push("--highlights-json", hlPath);
+        }
+        var ctx = deps.getSeqContext();
+        if (ctx && ctx.sequenceName) {
+            args.push("--title-hint", ctx.sequenceName);
+        }
+
+        global.AiClient.runCommand("creator-meta", args).then(function (res) {
+            var data = res.data || {};
+            lastMemeHits = data.memes || [];
+            renderMemeReview(deps.getSourceMedia());
+            $("txtCreatorBundle").value = data.bundle_text || "";
+            $("btnCopyCreatorMeta").disabled = !data.bundle_text;
+            deps.setFooter("สร้าง Title, Chapters (" + (data.chapters ? data.chapters.length : 0) + " ช่วง) และ Meme (" + lastMemeHits.length + " จุด) สำเร็จ");
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+        });
+    }
+
+    function applyMemeBatch() {
+        var enabled = (lastMemeHits || []).filter(function (m) { return m._enabled !== false; });
+        if (enabled.length === 0) { return; }
+        var src = deps.getSourceMedia();
+        var offset = src ? (src.clipSeqStart - src.clipMediaIn) : 0;
+
+        var events = enabled.map(function (m) {
+            return {
+                time: Math.max(0, Number(m.time || 0) + offset),
+                fx_type: m.fx_type || "zoom_punch",
+                callout_text: m.callout_text || m.label || "Hype",
+                label: m.label || "Meme",
+                full_text: m.full_text || ""
+            };
+        });
+
+        var mogrtPath = $("txtMogrtPath") ? $("txtMogrtPath").value.trim() : "";
+        var mogrtTrack = $("numMogrtTrack") ? Number($("numMogrtTrack").value || 1) : 1;
+
+        global.CepBridge.callHost("applyFxBatchAtTimes", [
+            events,
+            {
+                mogrtPath: mogrtPath,
+                mogrtTrack: mogrtTrack
+            }
+        ]).then(function (out) {
+            deps.setFooter(
+                "ใส่ Meme FX + Marker สำเร็จ " + out.fxApplied + " จุด" +
+                (out.mogrtPlaced > 0 ? (" + Pop-up MOGRT " + out.mogrtPlaced + " คำ") : "")
+            );
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+        });
+    }
+
+    function copyCreatorBundle() {
+        var ta = $("txtCreatorBundle");
+        if (!ta || !ta.value) { return; }
+        var text = ta.value;
+        var done = function () {
+            deps.setFooter("คัดลอก YouTube Titles, Chapters และ Hashtags แล้ว!");
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(function () {
+                ta.select();
+                document.execCommand("copy");
+                done();
+            });
+        } else {
+            ta.select();
+            document.execCommand("copy");
+            done();
+        }
+    }
+
+    /* ---------------- 3. FAST CUT (SMART FIT SPEED < 00:00:30) ---------------- */
+    var lastFastCutSel = null;
+
+    function fmtClock(sec) {
+        var s = Math.max(0, Number(sec || 0));
+        var h = Math.floor(s / 3600);
+        var m = Math.floor((s % 3600) / 60);
+        var rem = (s % 60).toFixed(2);
+        var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+        var remStr = (Number(rem) < 10 ? "0" : "") + rem;
+        return pad2(h) + ":" + pad2(m) + ":" + remStr;
+    }
+
+    function updateFastCutPreview() {
+        var box = $("fastCutSummaryBox");
+        var spdInput = $("txtFastCutPreviewSpeed");
+        var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
+
+        if (!lastFastCutSel || !lastFastCutSel.clipCount) {
+            if (spdInput) { spdInput.value = "— %"; }
+            if (box) {
+                box.innerHTML = 'ยังไม่พบคลิปที่ถูกเลือก — คลิกเลือกคลิปใน Timeline แล้วกด <strong>↻ เช็กคลิปที่เลือก</strong> หรือกดปุ่ม Fast Cut ได้เลย';
+            }
+            return;
+        }
+
+        var total = Number(lastFastCutSel.totalDuration || 0);
+        if (total <= target) {
+            if (spdInput) { spdInput.value = "100% (สั้นกว่าเป้าแล้ว)"; }
+            if (box) {
+                box.innerHTML =
+                    'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวรวม <strong>' + fmtClock(total) + '</strong> ' +
+                    '<span style="color:#6ee7b7;">(ต่ำกว่า ' + fmtClock(target) + ' อยู่แล้ว ไม่ต้องเร่ง)</span>';
+            }
+            return;
+        }
+
+        var mult = total / target;
+        var pct = (mult * 100).toFixed(1);
+        if (spdInput) { spdInput.value = pct + "% (" + mult.toFixed(2) + "x)"; }
+        if (box) {
+            box.innerHTML =
+                'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวเดิม <strong>' + fmtClock(total) + '</strong> ' +
+                '→ เร่ง <strong>' + pct + '%</strong> จบที่ <strong style="color:#7dd3fc;">' + fmtClock(target) + '</strong>';
+        }
+    }
+
+    function refreshFastCutSelection(silent) {
+        return global.CepBridge.callHost("getSelectedClipsInfo", []).then(function (info) {
+            lastFastCutSel = info;
+            updateFastCutPreview();
+            if (!silent) {
+                deps.setFooter(info.clipCount > 0
+                    ? ("เลือกอยู่ " + info.clipCount + " คลิป (รวม " + fmtClock(info.totalDuration) + ")")
+                    : "ยังไม่ได้คลิกเลือกคลิปใน Timeline");
+            }
+            return info;
+        }).catch(function (err) {
+            if (!silent) { deps.setFooter(err.message, true); }
+        });
+    }
+
+    function runFastCutFit() {
+        var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
+        var ripple = $("chkFastCutRipple") ? $("chkFastCutRipple").checked : true;
+        var btn = $("btnApplyFastCut");
+        if (btn) { btn.disabled = true; }
+
+        global.CepBridge.callHost("applyFastCutFitDuration", [
+            target,
+            { rippleCloseGaps: ripple, forceStretch: false }
+        ]).then(function (out) {
+            if (out.skipped) {
+                var skipMsg = "คลิปที่เลือกยาว " + fmtClock(out.originalDuration) + " (ต่ำกว่า " + fmtClock(target) + " อยู่แล้ว)";
+                deps.setFooter(skipMsg);
+                if (global.GlassUI && global.GlassUI.showToast) {
+                    global.GlassUI.showToast({ type: "info", title: "ไม่ต้องเร่งความเร็ว", message: skipMsg });
+                }
+            } else {
+                var okMsg = "Fast Cut สำเร็จ " + out.spedUpCount + " คลิป (" + fmtClock(out.originalDuration) + " → " + fmtClock(out.estimatedDuration) + " @ " + out.speedPct + "%)";
+                deps.setFooter(okMsg);
+                if (global.GlassUI && global.GlassUI.showToast) {
+                    global.GlassUI.showToast({ type: "success", title: "⚡ Fast Cut สำเร็จ!", message: okMsg });
+                }
+            }
+            return refreshFastCutSelection(true);
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "error", title: "Fast Cut ไม่สำเร็จ", message: err.message });
+            }
+        }).then(function () {
+            if (btn) { btn.disabled = false; }
+        });
+    }
+
+    function init(initDeps) {
+        deps = Object.assign(deps, initDeps || {});
+        if ($("btnBuildBeatMontage")) { $("btnBuildBeatMontage").addEventListener("click", runBeatSyncMontage); }
+        if ($("btnGenerateCreatorMeta")) { $("btnGenerateCreatorMeta").addEventListener("click", runGenerateCreatorMeta); }
+        if ($("btnApplyMemeFxBatch")) { $("btnApplyMemeFxBatch").addEventListener("click", applyMemeBatch); }
+        if ($("btnCopyCreatorMeta")) { $("btnCopyCreatorMeta").addEventListener("click", copyCreatorBundle); }
+
+        if ($("btnFastCutRefresh")) {
+            $("btnFastCutRefresh").addEventListener("click", function () { refreshFastCutSelection(false); });
+        }
+        if ($("btnApplyFastCut")) {
+            $("btnApplyFastCut").addEventListener("click", runFastCutFit);
+        }
+        if ($("numFastCutTargetSec")) {
+            $("numFastCutTargetSec").addEventListener("input", updateFastCutPreview);
+        }
+        if ($("fastCutPresetPills")) {
+            $("fastCutPresetPills").addEventListener("click", function (ev) {
+                var p = ev.target && ev.target.closest("[data-fc-sec]");
+                if (!p) { return; }
+                var sec = p.getAttribute("data-fc-sec");
+                if ($("numFastCutTargetSec")) { $("numFastCutTargetSec").value = sec; }
+                $("fastCutPresetPills").querySelectorAll(".pill").forEach(function (el) {
+                    el.classList.toggle("active", el === p);
+                });
+                updateFastCutPreview();
+            });
+        }
+        refreshSourceLists();
+    }
+
+    global.CreatorTools = {
+        init: init,
+        refreshSourceLists: refreshSourceLists,
+        refreshFastCutSelection: refreshFastCutSelection,
+        runFastCutFit: runFastCutFit
+    };
+}(window));
