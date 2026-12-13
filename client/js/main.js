@@ -1411,11 +1411,11 @@
     var seqRepairLogLoaded = false;
 
     function seqRepairStorage() {
-        try {
-            return (typeof global.localStorage !== "undefined" && global.localStorage) ? global.localStorage : null;
-        } catch (e) {
-            return null;
-        }
+        try { return global.localStorage || null; } catch (e) { return null; }
+    }
+
+    function storedText(value) {
+        return typeof value === "string" ? value : "";
     }
 
     // Read the saved history once, so it survives closing the panel.
@@ -1428,17 +1428,17 @@
         try { raw = store.getItem(SEQ_REPAIR_LOG_KEY); } catch (e) { return; }
         if (!raw) { return; }
         var saved = null;
-        try { saved = JSON.parse(raw); } catch (e) { saved = null; }
-        if (!saved || typeof saved.length !== "number") { return; }
+        try { saved = JSON.parse(raw); } catch (e) { return; }
+        if (!saved || !saved.length) { return; }
         var kept = [];
         for (var i = 0; i < saved.length && kept.length < SEQ_REPAIR_LOG_MAX; i++) {
             var item = saved[i];
-            if (!item || typeof item !== "object") { continue; }
+            if (!item || typeof item.report !== "string") { continue; }
             kept.push({
-                time: String(item.time || ""),
-                source: String(item.source || ""),
-                sequenceName: String(item.sequenceName || ""),
-                report: String(item.report || "")
+                time: storedText(item.time),
+                source: storedText(item.source),
+                sequenceName: storedText(item.sequenceName),
+                report: item.report
             });
         }
         seqRepairLog = kept;
@@ -1467,17 +1467,16 @@
         return "ตั้งค่า " + toHz + " Hz";
     }
 
-    function seqKeptLabel(out) {
-        return (out.keptWidth || 0) + "×" + (out.keptHeight || 0) + " @ " + Math.round(out.keptFps || 0) + "fps";
-    }
-
     // One line: what changed, and what stayed the same.
     function seqRepairReport(out) {
-        return "Audio Clock " + seqClockChange(out) + " · คง " + seqKeptLabel(out) + " เดิม";
+        var keeps = out.keptWidth && out.keptHeight
+            ? "คง " + out.keptWidth + "×" + out.keptHeight + " @ " + Math.round(out.keptFps || 0) + "fps เดิม"
+            : "host ไม่ได้ส่งขนาด/FPS เดิมกลับมา";
+        return "Audio Clock " + seqClockChange(out) + " · " + keeps;
     }
 
-    function clockStamp(date) {
-        var d = date || new Date();
+    function clockStamp() {
+        var d = new Date();
         var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
         return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
     }
@@ -1523,6 +1522,28 @@
         setFooter("ล้างประวัติการซ่อม Audio Clock แล้ว");
     }
 
+    // Ask first: the history is saved, so a misclick would lose it.
+    function requestClearSeqRepairLog() {
+        if (seqRepairLog.length === 0) {
+            setFooter("ยังไม่มีประวัติให้ล้าง");
+            return;
+        }
+        if (global.GlassUI && global.GlassUI.showToast) {
+            global.GlassUI.showToast({
+                type: "warn",
+                title: "ล้างประวัติการซ่อมทั้งหมด?",
+                message: "ประวัติที่บันทึกไว้จะหายถาวร",
+                durationMs: 0,
+                actions: [
+                    { label: "ล้างประวัติ", variant: "btn-danger", onClick: clearSeqRepairLog },
+                    { label: "ยกเลิก", onClick: function () {} }
+                ]
+            });
+            return;
+        }
+        clearSeqRepairLog();
+    }
+
     function runAutoFixSequence(seqKey) {
         var spec = getSeqTargetSpec();
         seqAutoFix.busy = true;
@@ -1533,7 +1554,7 @@
             audioSampleRate: spec.audio
         }]).then(function (out) {
             seqAutoFix.busy = false;
-            recordSeqRepair(out, "อัตโนมัติ");
+            if (out.repaired) { recordSeqRepair(out, "อัตโนมัติ"); }
             var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' แล้ว — " + seqRepairReport(out) +
                 " · ไม่ได้สร้าง Sequence ใหม่";
             setFooter(msg);
@@ -1906,7 +1927,7 @@
             $("btnSeqUseMatchedPreset").addEventListener("click", useMatchedSeqPreset);
         }
         if ($("btnClearSeqRepairLog")) {
-            $("btnClearSeqRepairLog").addEventListener("click", clearSeqRepairLog);
+            $("btnClearSeqRepairLog").addEventListener("click", requestClearSeqRepairLog);
         }
         renderSeqRepairLog();
 
@@ -2033,7 +2054,8 @@
             save: saveSeqRepairLog,
             storageKey: SEQ_REPAIR_LOG_KEY,
             render: renderSeqRepairLog,
-            clear: clearSeqRepairLog
+            clear: clearSeqRepairLog,
+            requestClear: requestClearSeqRepairLog
         }
     };
 }(window));

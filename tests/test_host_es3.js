@@ -895,8 +895,15 @@ function runProjectConsistencyTests() {
         "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม",
         "The report must say the change and the kept size and fps"
     );
+    assert.strictEqual(
+        repairLog.report({ appliedAudioHz: 48000 }),
+        "Audio Clock ตั้งค่า 48000 Hz · host ไม่ได้ส่งขนาด/FPS เดิมกลับมา",
+        "A report without kept size must say so instead of showing 0x0"
+    );
     repairLog.clear();
     assert.strictEqual(repairLog.entries().length, 0, "Clear must empty the history");
+    repairLog.requestClear();
+    assert.strictEqual(repairLog.entries().length, 0, "Clearing an empty history must stay empty");
     repairLog.record({ sequenceName: "FiveM", previousAudioHz: 44100, appliedAudioHz: 48000, keptWidth: 2560, keptHeight: 1440, keptFps: 60 }, "อัตโนมัติ");
     repairLog.record({ sequenceName: "B", previousAudioHz: 0, appliedAudioHz: 48000, keptWidth: 1920, keptHeight: 1080, keptFps: 30 }, "กดซ่อมเอง");
     assert.strictEqual(repairLog.entries().length, 2, "Two repairs must give two history rows");
@@ -926,6 +933,16 @@ function runProjectConsistencyTests() {
     assert.strictEqual(reloadedLog.length, 1, "A reopened panel must load the saved history");
     assert.strictEqual(reloadedLog[0].report, "Audio Clock 44100 → 48000 Hz · คง 2560×1440 @ 60fps เดิม", `Saved row must keep the report, got ${reloadedLog[0].report}`);
     assert.strictEqual(reloadedLog[0].source, "อัตโนมัติ", "Saved row must keep the source");
+    lsStore[reloadSandbox.SeqPresetCatalog.repairLog.storageKey] = JSON.stringify([
+        { time: "01:02:03", source: "อัตโนมัติ", sequenceName: "Bad", report: 42 },
+        { time: 9, source: null, sequenceName: 7, report: "Audio Clock 48000 Hz" }
+    ]);
+    const mixedSandbox = makePanelSandbox();
+    vm.runInNewContext(mainJs, mixedSandbox);
+    const mixedRows = mixedSandbox.SeqPresetCatalog.repairLog.entries();
+    assert.strictEqual(mixedRows.length, 1, "A saved row without a report string must be dropped");
+    assert.strictEqual(mixedRows[0].report, "Audio Clock 48000 Hz", "A kept row must keep its report");
+    assert.strictEqual(mixedRows[0].time, "", "A non-text saved time must become empty text");
     lsStore[reloadSandbox.SeqPresetCatalog.repairLog.storageKey] = "{broken json";
     const brokenSandbox = makePanelSandbox();
     vm.runInNewContext(mainJs, brokenSandbox);
@@ -944,8 +961,12 @@ function runProjectConsistencyTests() {
     assert(html.includes('id="seqRepairLogList"'), "Missing repair history list in the Seq tab");
     assert(html.includes('id="btnClearSeqRepairLog"'), "Missing repair history clear button in the Seq tab");
     assert(
-        /recordSeqRepair\(out, "อัตโนมัติ"\)/.test(mainJs),
-        "The auto fix must add a history row"
+        /if \(out\.repaired\) \{ recordSeqRepair\(out, "อัตโนมัติ"\); \}/.test(mainJs),
+        "The auto fix must add a history row only when it changed the clock"
+    );
+    assert(
+        /btnClearSeqRepairLog"\)\.addEventListener\("click", requestClearSeqRepairLog\)/.test(mainJs),
+        "The clear button must ask before it wipes the saved history"
     );
     assert(
         /if \(out\.repaired\) \{ recordSeqRepair\(out, "กดซ่อมเอง"\); \}/.test(mainJs),
