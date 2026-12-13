@@ -1357,6 +1357,68 @@ $._QOREX = (function () {
         });
     }
 
+    function repairAudioClockOnly(optionsJson) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var opts = {};
+        try {
+            opts = JSON.parse(optionsJson || "{}");
+        } catch (parseErr) {}
+        var audioRate = parseInt(opts.audioSampleRate || 48000, 10);
+        if (!(audioRate > 0)) {
+            audioRate = 48000;
+        }
+
+        // Only the audio clock is touched. Width, height, fps and pixel aspect stay as they are.
+        var settings = seq.getSettings();
+        var broken = false;
+        var prevHz = 0;
+        try {
+            var sr = settings.audioSampleRate;
+            if (!sr || typeof sr !== "object" || !(sr.seconds > 0) || sr.seconds >= 0.01) {
+                broken = true;
+            } else {
+                prevHz = Math.round(1.0 / sr.seconds);
+            }
+        } catch (srErr2) {
+            broken = true;
+        }
+
+        if (broken) {
+            setSettingsTimeValue(settings, "audioSampleRate", 1.0 / audioRate);
+            seq.setSettings(settings);
+        }
+
+        try {
+            var curTicks = seq.getPlayerPosition().ticks;
+            seq.setPlayerPosition(curTicks);
+        } catch (nudgeErr2) {}
+
+        var appliedHz = 0;
+        var stillBroken = true;
+        var after = seq.getSettings();
+        try {
+            if (after.audioSampleRate && typeof after.audioSampleRate === "object" && after.audioSampleRate.seconds > 0 && after.audioSampleRate.seconds < 0.01) {
+                appliedHz = Math.round(1.0 / after.audioSampleRate.seconds);
+                stillBroken = false;
+            }
+        } catch (afterErr) {}
+
+        return ok({
+            sequenceName: seq.name,
+            repaired: broken,
+            audioClockStillBroken: stillBroken,
+            previousAudioHz: prevHz,
+            appliedAudioHz: appliedHz || audioRate,
+            keptWidth: after.videoFrameWidth,
+            keptHeight: after.videoFrameHeight,
+            keptFps: getSequenceFps(seq)
+        });
+    }
+
     function repairActiveSequence(optionsJson) {
         var ctx = getActiveSeqOrFail();
         if (ctx.err) {
@@ -2976,6 +3038,7 @@ $._QOREX = (function () {
         insertSfxAtPlayhead: insertSfxAtPlayhead,
         configureSequence2K: configureSequence2K,
         repairActiveSequence: repairActiveSequence,
+        repairAudioClockOnly: repairAudioClockOnly,
         applyReframeKeyframes: applyReframeKeyframes,
         capturePlayheadFrame: capturePlayheadFrame,
         getVideoClipsForTracks: getVideoClipsForTracks,

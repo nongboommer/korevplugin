@@ -623,6 +623,31 @@ function runHostTests() {
     assert.strictEqual(presetCtx.data.audioClockInvalid, false);
     assert.strictEqual(presetCtx.data.audioSampleRateHz, 48000);
 
+    // 17c. Auto clock repair keeps the existing resolution and fps
+    env.context.app.project.activeSequence = env.mockSeq;
+    const keepSettings = env.mockSeq.getSettings();
+    keepSettings.videoFrameWidth = 1920;
+    keepSettings.videoFrameHeight = 1080;
+    keepSettings.videoFrameRate = { seconds: 1 / 30, ticks: "8467200000" };
+    keepSettings.audioSampleRate = 48000;
+    const clockRes = JSON.parse(api.repairAudioClockOnly(JSON.stringify({ audioSampleRate: 48000 })));
+    assert.strictEqual(clockRes.ok, true, clockRes.error);
+    assert.strictEqual(clockRes.data.repaired, true, "Broken audio clock must be repaired");
+    assert.strictEqual(clockRes.data.audioClockStillBroken, false);
+    assert.strictEqual(clockRes.data.appliedAudioHz, 48000);
+    assert.strictEqual(clockRes.data.keptWidth, 1920, "Clock repair must not change width");
+    assert.strictEqual(clockRes.data.keptHeight, 1080, "Clock repair must not change height");
+    assert.strictEqual(Math.round(clockRes.data.keptFps), 30, "Clock repair must not change fps");
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameWidth, 1920);
+    assert.strictEqual(env.mockSeq.getSettings().videoFrameHeight, 1080);
+    assert(Math.abs(env.mockSeq.getSettings().videoFrameRate.seconds - (1 / 30)) < 1e-8, "FPS clock value must stay unchanged");
+    assert(Math.abs(env.mockSeq.getSettings().audioSampleRate.seconds - (1 / 48000)) < 1e-8);
+    const afterClockCtx = JSON.parse(api.getSequenceContext());
+    assert.strictEqual(afterClockCtx.data.audioClockInvalid, false);
+    assert.strictEqual(afterClockCtx.data.width, 1920);
+    assert.strictEqual(afterClockCtx.data.height, 1080);
+    assert.strictEqual(Math.round(afterClockCtx.data.fps), 30);
+
     // 18. Free Fire Velocity FX + 9:16 AI Auto-Reframe Keyframes
     env.context.app.project.activeSequence = env.mockSeq;
     for (const ffFx of ["ff_onetap_velocity", "ff_headshot_snap", "ff_icewall_whip", "ff_squad_slowmo"]) {

@@ -307,12 +307,12 @@
         $("chkSfxDucking").checked = st.sfxDucking;
         $("rngDuckDb").value = st.sfxDuckDb;
         $("lblDuckDb").textContent = st.sfxDuckDb;
+        renderSeqPresetOptions();
         if ($("selSeqPreset")) {
             $("selSeqPreset").value = KOREV_SEQ_PRESETS[st.seqPreset] ? st.seqPreset : SEQ_PRESET_DEFAULT;
         }
         if ($("chkSeqAutoFix")) { $("chkSeqAutoFix").checked = st.seqAutoFix !== false; }
         if ($("selSeqApplyMode")) { $("selSeqApplyMode").value = st.seqApplyMode || "apply_current"; }
-        if ($("selSeqAudioRate")) { $("selSeqAudioRate").value = st.seqAudioRate || "48000"; }
         if ($("selSeqScaleMode")) { $("selSeqScaleMode").value = st.seqScaleMode || "fit_1080_to_2k"; }
         updateSeqSetupUi();
         renderGlossaryTags();
@@ -1176,8 +1176,32 @@
         korev_1080p30: { label: "KoreV Full HD 30fps", width: 1920, height: 1080, fps: 30, audio: 48000 },
         korev_vertical60: { label: "KoreV Vertical 60fps", width: 1080, height: 1920, fps: 60, audio: 48000 }
     };
+    var KOREV_SEQ_PRESET_ORDER = [
+        "korev_4k60",
+        "korev_4k30",
+        "korev_2k60",
+        "korev_1080p60",
+        "korev_1080p30",
+        "korev_vertical60"
+    ];
     var SEQ_PRESET_DEFAULT = "korev_2k60";
     var seqAutoFix = { busy: false, doneFor: "" };
+
+    function renderSeqPresetOptions() {
+        var sel = $("selSeqPreset");
+        if (!sel) { return; }
+        var prev = sel.value;
+        sel.innerHTML = "";
+        KOREV_SEQ_PRESET_ORDER.forEach(function (id) {
+            var preset = KOREV_SEQ_PRESETS[id];
+            if (!preset) { return; }
+            sel.add(new Option(
+                preset.label + " — " + preset.width + "×" + preset.height + " @ " + preset.fps + "fps · " + (preset.audio / 1000) + " kHz",
+                id
+            ));
+        });
+        sel.value = KOREV_SEQ_PRESETS[prev] ? prev : SEQ_PRESET_DEFAULT;
+    }
 
     function getSeqPresetId() {
         var sel = $("selSeqPreset");
@@ -1201,10 +1225,7 @@
     function updateSeqSetupUi() {
         var spec = getSeqTargetSpec();
         if ($("seqPresetBadge")) {
-            $("seqPresetBadge").textContent = spec.label + " · " + spec.width + "×" + spec.height + " @ " + spec.fps + "fps";
-        }
-        if ($("selSeqAudioRate")) {
-            $("selSeqAudioRate").value = String(spec.audio);
+            $("seqPresetBadge").textContent = spec.label + " · " + spec.width + "×" + spec.height + " @ " + spec.fps + "fps · " + (spec.audio / 1000) + " kHz";
         }
     }
 
@@ -1267,17 +1288,14 @@
         var spec = getSeqTargetSpec();
         seqAutoFix.busy = true;
         seqAutoFix.doneFor = String(seqKey || "");
-        showBanner("⚠️ ตรวจพบค่า Sequence เพี้ยน — KoreV กำลังซ่อม Audio Clock ในที่เดิม...", true);
-        setFooter("ตรวจพบ Sequence ค่าเพี้ยน — กำลังซ่อม Audio Clock ในที่เดิม...");
-        global.CepBridge.callHost("repairActiveSequence", [{
-            width: spec.width,
-            height: spec.height,
-            fps: spec.fps,
-            audioSampleRate: spec.audio,
-            createCleanCopy: false
+        showBanner("⚠️ ตรวจพบ Audio Clock เพี้ยน — KoreV กำลังซ่อมเฉพาะ Audio Clock...", true);
+        setFooter("ตรวจพบ Audio Clock เพี้ยน — กำลังซ่อมเฉพาะ Audio Clock (ไม่แตะความละเอียด/FPS)...");
+        global.CepBridge.callHost("repairAudioClockOnly", [{
+            audioSampleRate: spec.audio
         }]).then(function (out) {
             seqAutoFix.busy = false;
-            var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz ในที่เดิมแล้ว (ไม่ได้สร้าง Sequence ใหม่)";
+            var msg = "ซ่อม Audio Clock ของ '" + out.sequenceName + "' เป็น " + out.appliedAudioHz + " Hz แล้ว (คง " +
+                out.keptWidth + "×" + out.keptHeight + " @ " + Math.round(out.keptFps) + "fps · ไม่ได้สร้าง Sequence ใหม่)";
             setFooter(msg);
             if (global.GlassUI && global.GlassUI.showToast) {
                 global.GlassUI.showToast({
@@ -1563,12 +1581,10 @@
         });
         $("txtSfxSearch").addEventListener("input", renderSfxGrid);
 
+        renderSeqPresetOptions();
         if ($("selSeqPreset")) {
             $("selSeqPreset").addEventListener("change", function () {
-                global.AppState.update({
-                    seqPreset: getSeqPresetId(),
-                    seqAudioRate: String(getSeqTargetSpec().audio)
-                });
+                global.AppState.update({ seqPreset: getSeqPresetId() });
                 updateSeqSetupUi();
             });
         }
@@ -1581,11 +1597,6 @@
         if ($("selSeqApplyMode")) {
             $("selSeqApplyMode").addEventListener("change", function () {
                 global.AppState.update({ seqApplyMode: $("selSeqApplyMode").value });
-            });
-        }
-        if ($("selSeqAudioRate")) {
-            $("selSeqAudioRate").addEventListener("change", function () {
-                global.AppState.update({ seqAudioRate: $("selSeqAudioRate").value });
             });
         }
         if ($("selSeqScaleMode")) {

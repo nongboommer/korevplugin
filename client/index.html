@@ -910,31 +910,15 @@
                     </div>
                     <label class="field">
                         <span>พรีเซ็ต Sequence (KoreV)</span>
-                        <select id="selSeqPreset">
-                            <option value="korev_4k60">KoreV 4K 60fps — 3840×2160 @ 60fps · 48 kHz</option>
-                            <option value="korev_4k30">KoreV 4K 30fps — 3840×2160 @ 30fps · 48 kHz</option>
-                            <option value="korev_2k60" selected>KoreV 2K 60fps — 2560×1440 @ 60fps · 48 kHz</option>
-                            <option value="korev_1080p60">KoreV Full HD 60fps — 1920×1080 @ 60fps · 48 kHz</option>
-                            <option value="korev_1080p30">KoreV Full HD 30fps — 1920×1080 @ 30fps · 48 kHz</option>
-                            <option value="korev_vertical60">KoreV Vertical 60fps — 1080×1920 @ 60fps · 48 kHz</option>
+                        <select id="selSeqPreset"></select>
+                    </label>
+                    <label class="field">
+                        <span>โหมดการทำงาน</span>
+                        <select id="selSeqApplyMode">
+                            <option value="apply_current">ปรับค่า Sequence ปัจจุบัน</option>
+                            <option value="create_new">สร้าง Sequence ใหม่ตามพรีเซ็ต</option>
                         </select>
                     </label>
-                    <div class="grid-2">
-                        <label class="field">
-                            <span>โหมดการทำงาน</span>
-                            <select id="selSeqApplyMode">
-                                <option value="apply_current">ปรับค่า Sequence ปัจจุบัน</option>
-                                <option value="create_new">สร้าง Sequence ใหม่ (2K)</option>
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span>Audio Sample Rate (ล็อกตามพรีเซ็ต KoreV)</span>
-                            <select id="selSeqAudioRate" disabled>
-                                <option value="48000">48000 Hz (มาตรฐาน YouTube)</option>
-                                <option value="44100">44100 Hz</option>
-                            </select>
-                        </label>
-                    </div>
                     <label class="field">
                         <span>ชื่อ Sequence (ปล่อยว่างได้ถ้าใช้ชื่อเดิม)</span>
                         <input id="txtSeqNewName" type="text" placeholder="เช่น FiveM_2K_60fps" />
@@ -950,7 +934,7 @@
                     </label>
                     <label class="chk">
                         <input id="chkSeqAutoFix" type="checkbox" checked />
-                        <span>ซ่อม Sequence อัตโนมัติเมื่อพบค่าเพี้ยน (Audio Clock / FPS / Pixel Aspect)</span>
+                        <span>ซ่อม Audio Clock อัตโนมัติเมื่อพบค่าเพี้ยน (ไม่เปลี่ยนความละเอียด/FPS เดิม)</span>
                     </label>
                     <div class="btn-row">
                         <button type="button" id="btnApplySeq2K" class="btn-primary" style="flex:1;">⚡ ใช้พรีเซ็ต KoreV</button>

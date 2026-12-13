@@ -35,7 +35,6 @@
         customMogrtPath: "",
         seqPreset: "korev_2k60",
         seqApplyMode: "apply_current",
-        seqAudioRate: "48000",
         seqScaleMode: "auto_fit",
         seqAutoFix: true,
         customGlossary: [],
