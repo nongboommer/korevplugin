@@ -109,6 +109,7 @@
                     "<span>Sequence: <strong>" + (ctx.sequenceName || "—") + "</strong></span>" +
                     "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps · " + hzLabel + "</span>";
             }
+            renderSeqMatchBadge(ctx);
             if (ctx.audioClockInvalid) {
                 var autoFixOn = global.AppState.get().seqAutoFix !== false;
                 var seqKey = String(ctx.sequenceID || ctx.sequenceName || "");
@@ -1222,11 +1223,42 @@
         };
     }
 
-    function updateSeqSetupUi() {
-        var spec = getSeqTargetSpec();
-        if ($("seqPresetBadge")) {
-            $("seqPresetBadge").textContent = spec.label + " · " + spec.width + "×" + spec.height + " @ " + spec.fps + "fps · " + (spec.audio / 1000) + " kHz";
+    function findMatchingSeqPreset(ctx) {
+        if (!ctx) { return null; }
+        var width = Number(ctx.width || 0);
+        var height = Number(ctx.height || 0);
+        var fps = Number(ctx.fps || 0);
+        if (!width || !height || !fps) { return null; }
+        for (var i = 0; i < KOREV_SEQ_PRESET_ORDER.length; i++) {
+            var preset = KOREV_SEQ_PRESETS[KOREV_SEQ_PRESET_ORDER[i]];
+            if (preset && preset.width === width && preset.height === height && Math.abs(preset.fps - fps) < 0.1) {
+                return preset;
+            }
         }
+        return null;
+    }
+
+    function renderSeqMatchBadge(ctx) {
+        var badge = $("seqPresetBadge");
+        if (!badge) { return; }
+        if (!ctx || !ctx.sequenceName) {
+            badge.textContent = "ยังไม่พบ Sequence";
+            badge.title = "เปิด Sequence ใน Timeline แล้วกด ↻ Sync";
+            return;
+        }
+        var dims = (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 0) + "fps";
+        var match = findMatchingSeqPreset(ctx);
+        if (match) {
+            badge.textContent = "ตรงกับ " + match.label;
+            badge.title = "Sequence นี้ตรงกับพรีเซ็ต " + match.label + " — " + dims;
+        } else {
+            badge.textContent = "ไม่ตรงพรีเซ็ต KoreV · " + dims;
+            badge.title = "Sequence นี้ไม่ตรงกับพรีเซ็ต KoreV ตัวใดเลย — เลือกพรีเซ็ตแล้วกด 'ใช้พรีเซ็ต KoreV' เพื่อปรับ";
+        }
+    }
+
+    function updateSeqSetupUi() {
+        renderSeqMatchBadge(seqContext);
     }
 
     function applySeqSetup(scaleOnly) {
