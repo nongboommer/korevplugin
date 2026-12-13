@@ -102,12 +102,7 @@
             $("seqName").textContent = ctx.sequenceName || "No Sequence";
             $("seqMeta").textContent = (ctx.width || 2560) + "x" + (ctx.height || 1440) + " @ " + Math.round(ctx.fps || 60) + "fps";
             if ($("seqSetupCurrentInfo")) {
-                var hzLabel = ctx.audioClockInvalid
-                    ? '<span style="color:#fca5a5;">⚠ Audio Clock ผิดปกติ</span>'
-                    : ((ctx.audioSampleRateHz || 48000) + " Hz");
-                $("seqSetupCurrentInfo").innerHTML =
-                    "<span>Sequence: <strong>" + (ctx.sequenceName || "—") + "</strong></span>" +
-                    "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps (ดิบ " + rawFpsLabel(ctx) + ") · " + hzLabel + "</span>";
+                $("seqSetupCurrentInfo").innerHTML = seqInfoLine(ctx);
             }
             renderSeqMatchBadge(ctx);
             if (ctx.audioClockInvalid) {
@@ -1244,6 +1239,14 @@
         return null;
     }
 
+    function seqInfoLine(ctx) {
+        var hzLabel = ctx.audioClockInvalid
+            ? '<span style="color:#fca5a5;">⚠ Audio Clock ผิดปกติ</span>'
+            : ((ctx.audioSampleRateHz || 48000) + " Hz");
+        return "<span>Sequence: <strong>" + (ctx.sequenceName || "—") + "</strong></span>" +
+            "<span>" + (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 60) + "fps (ดิบ " + rawFpsLabel(ctx) + ") · " + hzLabel + "</span>";
+    }
+
     function rawFpsLabel(ctx) {
         var fps = ctx ? Number(ctx.fps) : 0;
         if (!fps) { return "0"; }
@@ -1828,6 +1831,7 @@
         findMatching: findMatchingSeqPreset,
         fpsMatches: fpsMatchesPreset,
         clockLabel: seqClockLabel,
-        rawFps: rawFpsLabel
+        rawFps: rawFpsLabel,
+        seqLine: seqInfoLine
     };
 }(window));

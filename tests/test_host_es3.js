@@ -789,6 +789,20 @@ function runProjectConsistencyTests() {
     assert(ntscMatch && ntscMatch.label === "KoreV 2K 60fps", "59.94 at 2560x1440 must match KoreV 2K 60fps");
     const ntsc30Match = catalog.findMatching({ width: 1920, height: 1080, fps: 29.97, sequenceName: "Test" });
     assert(ntsc30Match && ntsc30Match.label === "KoreV Full HD 30fps", "29.97 at 1920x1080 must match KoreV Full HD 30fps");
+    // Sequence info line in the Seq tab must show the raw host fps next to the rounded one
+    assert(typeof catalog.seqLine === "function", "main.js must expose SeqPresetCatalog.seqLine");
+    const seqLineNtsc = catalog.seqLine({ width: 2560, height: 1440, fps: 59.94, audioSampleRateHz: 48000, sequenceName: "FiveM" });
+    assert(seqLineNtsc.indexOf("2560×1440 @ 60fps (ดิบ 59.94) · 48000 Hz") >= 0, `Seq info line must show the raw fps, got ${seqLineNtsc}`);
+    assert(seqLineNtsc.indexOf("<strong>FiveM</strong>") >= 0, "Seq info line must show the sequence name");
+    const seqLineWhole = catalog.seqLine({ width: 1920, height: 1080, fps: 60, audioSampleRateHz: 48000, sequenceName: "A" });
+    assert(seqLineWhole.indexOf("1920×1080 @ 60fps (ดิบ 60) · 48000 Hz") >= 0, `A whole fps must read (ดิบ 60), got ${seqLineWhole}`);
+    const seqLineBroken = catalog.seqLine({ width: 1920, height: 1080, fps: 29.97, audioSampleRateHz: 0, audioClockInvalid: true, sequenceName: "B" });
+    assert(seqLineBroken.indexOf("(ดิบ 29.97)") >= 0, `A broken clock line must keep the raw fps, got ${seqLineBroken}`);
+    assert(seqLineBroken.indexOf("ผิดปกติ") >= 0, "A broken clock line must warn about the audio clock");
+    assert(
+        /\$\("seqSetupCurrentInfo"\)\.innerHTML\s*=\s*seqInfoLine\(ctx\)/.test(mainJs),
+        "refreshContext must render the Seq info line through seqInfoLine()"
+    );
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 48000 }), "48 kHz ปกติ");
     assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 44100 }), "44 kHz ปกติ");
     assert(
