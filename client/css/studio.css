@@ -552,14 +552,14 @@ html, body {
 
 .game-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
+    gap: 4px 5px;
     padding: 2px 1px 6px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    overflow-x: auto;
-    scrollbar-width: none;
+    /* Wrap onto a second line on narrow panels, so no tab hides past the right edge */
+    overflow-x: visible;
 }
-.game-bar::-webkit-scrollbar { display: none; }
 
 .nav-tier-label {
     font-size: 9.5px;
@@ -580,6 +580,7 @@ html, body {
 .general-bar {
     padding-top: 1px;
 }
+
 .game-pill-perf {
     background: rgba(52, 211, 153, 0.22);
     color: #a7f3d0;
@@ -778,6 +779,15 @@ html, body {
     background: rgba(99, 102, 241, 0.22);
     border-color: rgba(129, 140, 248, 0.42);
     color: #c7d2fe;
+}
+
+/* Narrow panel: drop the tier labels and the count pills, so every tab fits one row */
+@media (max-width: 560px) {
+    .nav-tier-label { display: none; }
+    .game-pill-badge,
+    .game-pill-soon { display: none; }
+    .game-bar { gap: 4px; padding: 2px 1px 4px; }
+    .game-btn { padding: 4px 8px; font-size: 10.5px; gap: 4px; }
 }
 
 .music-audio-player {
