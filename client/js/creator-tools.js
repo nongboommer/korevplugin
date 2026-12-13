@@ -302,6 +302,8 @@
         var box = $("fastCutSummaryBox");
         var spdInput = $("txtFastCutPreviewSpeed");
         var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
+        var mode = $("selFastCutMode") ? $("selFastCutMode").value : "uniform";
+        var keepUnder = Number($("numFastCutKeepUnder") ? $("numFastCutKeepUnder").value : 1.5) || 1.5;
 
         if (!lastFastCutSel || !lastFastCutSel.clipCount) {
             if (spdInput) { spdInput.value = "— %"; }
@@ -318,6 +320,51 @@
                 box.innerHTML =
                     'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวรวม <strong>' + fmtClock(total) + '</strong> ' +
                     '<span style="color:#bdbdbd;">(ต่ำกว่า ' + fmtClock(target) + ' อยู่แล้ว ไม่ต้องเร่ง)</span>';
+            }
+            return;
+        }
+
+        if (mode === "perclip") {
+            // Per-clip: keep short clips at 100%, compress the rest
+            var clips = lastFastCutSel.clips || [];
+            var keepTotal = 0;
+            var compressTotal = 0;
+            var compressCount = 0;
+            for (var i = 0; i < clips.length; i++) {
+                var d = Number(clips[i].duration || 0);
+                if (d <= keepUnder) { keepTotal += d; }
+                else { compressTotal += d; compressCount++; }
+            }
+            if (compressCount === 0) {
+                compressTotal = total;
+                keepTotal = 0;
+                compressCount = clips.length;
+            }
+            var budget = target - keepTotal;
+            if (budget < 0.1) { budget = 0.1; }
+            var lines = [];
+            var spdSummary = [];
+            for (var j = 0; j < clips.length; j++) {
+                var cd = Number(clips[j].duration || 0);
+                var sp;
+                if (cd <= keepUnder && compressCount < clips.length) {
+                    sp = 100;
+                } else {
+                    var alloc = budget * (cd / compressTotal);
+                    if (alloc < 0.05) { alloc = 0.05; }
+                    sp = cd / alloc * 100;
+                    if (sp < 10) { sp = 10; }
+                    if (sp > 10000) { sp = 10000; }
+                }
+                spdSummary.push(Math.round(sp * 10) / 10 + "%");
+                lines.push('<div style="font-size:11px;">' + (clips[j].name || ("Clip " + (j + 1))) + ': ' + fmtClock(cd) + ' → ' + (Math.round(sp * 10) / 10) + '%</div>');
+            }
+            if (spdInput) { spdInput.value = spdSummary.join(", "); }
+            if (box) {
+                box.innerHTML =
+                    'เลือกอยู่ <strong>' + lastFastCutSel.clipCount + ' คลิป</strong> · ความยาวเดิม <strong>' + fmtClock(total) + '</strong> ' +
+                    '→ Per-clip จบที่ <strong style="color:#bebebe;">' + fmtClock(target) + '</strong>' +
+                    '<div style="margin-top:6px;">' + lines.join("") + '</div>';
             }
             return;
         }
