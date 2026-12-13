@@ -266,7 +266,9 @@ def build_popup_cues(
                 len(bucket) >= max_words_per_cue or (char_count + len(tok_str) > max_chars_per_cue)
             )
             if should_flush:
-                cues.append(_finalize_cue(cue_idx, bucket, glossary, speaker_idx))
+                _new_cue = _finalize_cue(cue_idx, bucket, glossary, speaker_idx)
+                if _new_cue is not None:
+                    cues.append(_new_cue)
                 cue_idx += 1
                 bucket = []
                 char_count = 0
@@ -274,8 +276,13 @@ def build_popup_cues(
             char_count += len(tok_str)
 
         if bucket:
-            cues.append(_finalize_cue(cue_idx, bucket, glossary, speaker_idx))
+            _new_cue = _finalize_cue(cue_idx, bucket, glossary, speaker_idx)
+            if _new_cue is not None:
+                cues.append(_new_cue)
             cue_idx += 1
+
+    # Drop empty cues so downstream SRT/MOGRT placement never receives blank lines
+    cues = [c for c in cues if str(c.get("text", "")).strip()]
 
     # Guarantee zero overlap between consecutive cues for clean MOGRT / SRT placement
     for i in range(len(cues) - 1):
@@ -292,12 +299,34 @@ def _finalize_cue(
     glossary: dict[str, Any],
     speaker_index: int,
 ) -> dict[str, Any]:
+    if not tokens:
+        return None
     raw_text = _join_cue_tokens(tokens)
     fixed_text, glossary_applied = apply_fivem_glossary(raw_text, glossary)
-    probs = [float(t.get("probability", 0.85)) for t in tokens]
+    fixed_text = str(fixed_text or "").replace("\r", " ").replace("\n", " ").strip()
+    if not fixed_text:
+        return None
+    probs = []
+    for t in tokens:
+        try:
+            probs.append(float(t.get("probability", 0.85)))
+        except (TypeError, ValueError):
+            probs.append(0.85)
     conf = round(sum(probs) / max(1, len(probs)), 3)
-    start = round(float(tokens[0]["start"]), 3)
-    end = round(max(start + 0.18, float(tokens[-1]["end"])), 3)
+    if conf < 0:
+        conf = 0.0
+    if conf > 1:
+        conf = 1.0
+    try:
+        start = round(max(0.0, float(tokens[0]["start"])), 3)
+    except (TypeError, ValueError):
+        start = 0.0
+    try:
+        end = round(max(start + 0.18, float(tokens[-1]["end"])), 3)
+    except (TypeError, ValueError):
+        end = round(start + 0.18, 3)
+    if end <= start:
+        end = round(start + 0.18, 3)
     return {
         "id": cue_idx,
         "start": start,
@@ -373,11 +402,28 @@ def export_cues_to_srt(cues: list[dict[str, Any]], srt_path: str | Path) -> Path
     out = Path(srt_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
-    for idx, cue in enumerate(cues, start=1):
-        lines.append(str(idx))
-        lines.append(f"{format_srt_time(cue['start'])} --> {format_srt_time(cue['end'])}")
-        lines.append(cue["text"])
+    out_idx = 1
+    for cue in cues or []:
+        if not isinstance(cue, dict):
+            continue
+        try:
+            start = max(0.0, float(cue.get("start", 0.0)))
+        except (TypeError, ValueError):
+            start = 0.0
+        try:
+            end = float(cue.get("end", start + 0.18))
+        except (TypeError, ValueError):
+            end = start + 0.18
+        if end <= start:
+            end = start + 0.18
+        text = str(cue.get("text", "") or "").replace("\r", " ").replace("\n", " ").strip()
+        if not text:
+            continue
+        lines.append(str(out_idx))
+        lines.append(f"{format_srt_time(start)} --> {format_srt_time(end)}")
+        lines.append(text)
         lines.append("")
+        out_idx += 1
     out.write_text("\n".join(lines), encoding="utf-8")
     return out
 

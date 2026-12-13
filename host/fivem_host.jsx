@@ -965,7 +965,12 @@ $._QOREX = (function () {
 
         for (var i = 0; i < cues.length; i++) {
             var cue = cues[i];
+            if (!cue || typeof cue !== "object") { continue; }
+            var cueText = String(cue.text == null ? "" : cue.text).replace(/\r?\n/g, " ").trim();
+            if (!cueText) { continue; }
+            cue.text = cueText;
             var cueStart = Math.max(0, parseFloat(cue.start || 0));
+            if (isNaN(cueStart)) { cueStart = 0; }
             var cueEnd = parseFloat(cue.end || (cueStart + 0.8));
             var nextStart = (i + 1 < cues.length) ? parseFloat(cues[i + 1].start || 999999) : 999999;
             var safeEnd = Math.max(cueStart + 0.14, Math.min(cueEnd, nextStart - 0.01));
@@ -1485,6 +1490,37 @@ $._QOREX = (function () {
             fps: getSequenceFps(seq),
             audioSampleRateHz: appliedHz
         });
+    }
+
+    function getDiagnostics() {
+        var info = {
+            appVersion: "",
+            projectName: "",
+            projectPath: "",
+            hasProject: false,
+            hasActiveSequence: false,
+            activeSequenceContext: ""
+        };
+        try { info.appVersion = String(app.version || ""); } catch (e) {}
+        try {
+            if (app && app.project) {
+                info.hasProject = true;
+                info.projectName = String(app.project.name || "");
+                info.projectPath = String(app.project.path || "");
+            }
+        } catch (e) {}
+        try {
+            var ctx = getActiveSeqOrFail();
+            if (!ctx.err) {
+                info.hasActiveSequence = true;
+                info.activeSequenceContext = getSequenceContext();
+            } else {
+                info.activeSequenceError = String(ctx.err);
+            }
+        } catch (e) {
+            info.activeSequenceError = String(e);
+        }
+        return ok(info);
     }
 
     function repairActiveSequence(optionsJson) {
@@ -3122,6 +3158,7 @@ $._QOREX = (function () {
         repairActiveSequence: repairActiveSequence,
         repairAudioClockOnly: repairAudioClockOnly,
         restoreSequenceSettings: restoreSequenceSettings,
+        getDiagnostics: getDiagnostics,
         applyReframeKeyframes: applyReframeKeyframes,
         capturePlayheadFrame: capturePlayheadFrame,
         getVideoClipsForTracks: getVideoClipsForTracks,

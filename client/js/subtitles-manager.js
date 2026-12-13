@@ -31,6 +31,36 @@
             .replace(/"/g, "&quot;");
     }
 
+    function normalizeSubtitleCue(cue) {
+        if (!cue || typeof cue !== "object") { return null; }
+        var start = Number(cue.start);
+        if (!isFinite(start) || start < 0) { start = 0; }
+        var end = Number(cue.end);
+        if (!isFinite(end) || end <= start) { end = start + 0.14; }
+        var text = String(cue.text == null ? "" : cue.text).replace(/\r?\n/g, " ").trim();
+        if (!text) { return null; }
+        var conf = Number(cue.confidence);
+        if (!isFinite(conf)) { conf = 0.85; }
+        if (conf < 0) { conf = 0; }
+        if (conf > 1) { conf = 1; }
+        cue.start = start;
+        cue.end = end;
+        cue.text = text;
+        cue.confidence = conf;
+        if (cue.low_confidence === undefined) { cue.low_confidence = conf < 0.7; }
+        return cue;
+    }
+
+    function normalizeSubtitleCues(cues) {
+        if (!Array.isArray(cues)) { return []; }
+        var out = [];
+        for (var i = 0; i < cues.length; i++) {
+            var n = normalizeSubtitleCue(cues[i]);
+            if (n) { out.push(n); }
+        }
+        return out;
+    }
+
     function fmtTime(sec) {
         var s = Math.max(0, Number(sec || 0));
         var m = Math.floor(s / 60);
@@ -311,6 +341,7 @@
     function finishScanResult(data, fromCache) {
         data = data || {};
         if (!Array.isArray(data.cues)) { data.cues = []; }
+        data.cues = normalizeSubtitleCues(data.cues);
         lastSubResult = data;
         renderCueReview();
         deps.onSubtitlesUpdated(data);
@@ -357,12 +388,15 @@
     function writeEditedSrtFile(targetPath) {
         var cues = (lastSubResult && lastSubResult.cues) || [];
         var lines = [];
-        cues.forEach(function (c, i) {
-            var text = String(c && c.text ? c.text : "").replace(/\r?\n/g, " ").trim();
-            if (!text) { return; }
-            var start = Math.max(0, Number(c.start) || 0);
-            var end = Math.max(start + 0.14, Number(c.end) || (start + 0.14));
-            lines.push(String(i + 1));
+        var srtIndex = 1;
+        cues.forEach(function (c) {
+            var nc = normalizeSubtitleCue(c);
+            if (!nc || !nc.text) { return; }
+            var text = nc.text;
+            var start = nc.start;
+            var end = nc.end;
+            lines.push(String(srtIndex));
+            srtIndex += 1;
             lines.push(formatSrtTime(start) + " --> " + formatSrtTime(end));
             lines.push(text);
             lines.push("");
@@ -375,8 +409,9 @@
     }
 
     function placeTextOverlaysOnVideo() {
-        var cues = (lastSubResult && lastSubResult.cues) || [];
+        var cues = normalizeSubtitleCues((lastSubResult && lastSubResult.cues) || []);
         if (cues.length === 0) { return; }
+        if (lastSubResult) { lastSubResult.cues = cues; }
         var customPath = $("txtSubCustomMogrt") ? $("txtSubCustomMogrt").value.trim() : "";
         var selPath = $("selSubMogrtPreset") ? $("selSubMogrtPreset").value : "auto";
         var chosenPath = customPath || selPath || "auto";
@@ -590,6 +625,8 @@
         init: init,
         setExternalCues: function (subData) {
             if (!subData) { return; }
+            if (!Array.isArray(subData.cues)) { subData.cues = []; }
+            subData.cues = normalizeSubtitleCues(subData.cues);
             lastSubResult = subData;
             renderCueReview();
         },

@@ -867,6 +867,9 @@
         }).then(function (res) {
             setProgress(false);
             lastSubResult = res.data;
+            if (lastSubResult && Array.isArray(lastSubResult.cues)) {
+                lastSubResult.cues = normalizeSubtitleCues(lastSubResult.cues);
+            }
             renderSubReview(res.data, src);
             if (global.SubtitlesManager && global.SubtitlesManager.setExternalCues) {
                 global.SubtitlesManager.setExternalCues(res.data);
@@ -933,10 +936,14 @@
         var src = getActiveSourceMedia();
         var offset = src ? (src.clipSeqStart - src.clipMediaIn) : 0;
         var lines = [];
-        lastSubResult.cues.forEach(function (c, i) {
-            lines.push(String(i + 1));
-            lines.push(formatSrtTime(Math.max(0, c.start + offset)) + " --> " + formatSrtTime(Math.max(0.2, c.end + offset)));
-            lines.push(c.text);
+        var srtIndex = 1;
+        (lastSubResult.cues || []).forEach(function (c) {
+            var nc = normalizeSubtitleCue(c);
+            if (!nc || !nc.text) { return; }
+            lines.push(String(srtIndex));
+            srtIndex += 1;
+            lines.push(formatSrtTime(Math.max(0, nc.start + offset)) + " --> " + formatSrtTime(Math.max(0.2, nc.end + offset)));
+            lines.push(nc.text);
             lines.push("");
         });
 
@@ -1652,6 +1659,124 @@
         clearSeqRepairLog();
     }
 
+    // Make a cue safe to render, write to SRT, and place on the Timeline.
+    function normalizeSubtitleCue(cue) {
+        if (!cue || typeof cue !== "object") { return null; }
+        var start = Number(cue.start);
+        if (!isFinite(start) || start < 0) { start = 0; }
+        var end = Number(cue.end);
+        if (!isFinite(end) || end <= start) { end = start + 0.14; }
+        var text = String(cue.text == null ? "" : cue.text).replace(/\r?\n/g, " ").trim();
+        if (!text) { return null; }
+        var conf = Number(cue.confidence);
+        if (!isFinite(conf)) { conf = 0.85; }
+        if (conf < 0) { conf = 0; }
+        if (conf > 1) { conf = 1; }
+        cue.start = start;
+        cue.end = end;
+        cue.text = text;
+        cue.confidence = conf;
+        if (cue.low_confidence === undefined) { cue.low_confidence = conf < 0.7; }
+        return cue;
+    }
+
+    function normalizeSubtitleCues(cues) {
+        if (!Array.isArray(cues)) { return []; }
+        var out = [];
+        for (var i = 0; i < cues.length; i++) {
+            var n = normalizeSubtitleCue(cues[i]);
+            if (n) { out.push(n); }
+        }
+        return out;
+    }
+
+    function undoLastSeqRepair() {
+        for (var i = 0; i < seqRepairLog.length; i++) {
+            if (canUndoSeqRepair(seqRepairLog[i])) {
+                undoSeqRepair(i);
+                return true;
+            }
+        }
+        setFooter("ไม่มีรายการที่ย้อนกลับได้", true);
+        return false;
+    }
+
+    function buildDiagnosticsBundle(hostData) {
+        var appState = null;
+        try { if (global.AppState && global.AppState.get) { appState = global.AppState.get(); } } catch (e) {}
+        return {
+            generatedAt: new Date().toISOString(),
+            plugin: "KoreV Tools",
+            sequenceContext: seqContext,
+            repairHistory: seqRepairLog,
+            appState: appState,
+            manualMediaPath: manualMediaPath,
+            lastResults: {
+                vad: lastVadResult,
+                highlight: lastHighlightResult,
+                beat: lastBeatResult,
+                subtitles: lastSubResult,
+                censor: lastCensorResult
+            },
+            host: hostData || null
+        };
+    }
+
+    function writeDiagnosticsBundle(outPath, bundle) {
+        var fs = global.CepBridge.nodeFs;
+        try {
+            if (fs) { fs.writeFileSync(outPath, JSON.stringify(bundle, null, 2), "utf8"); }
+        } catch (e) {}
+        if (global.SeqPresetCatalog && global.SeqPresetCatalog.diagnostics) {
+            global.SeqPresetCatalog.diagnostics.lastPath = outPath;
+        }
+        return outPath;
+    }
+
+    function exportDiagnosticsBundle(hostData) {
+        var fs = global.CepBridge.nodeFs;
+        var path = global.CepBridge.nodePath;
+        var root = global.CepBridge.getExtensionRoot();
+        var cacheDir = path ? path.join(root, ".cache") : ".";
+        try { if (fs) { fs.mkdirSync(cacheDir, { recursive: true }); } } catch (e) {}
+        var outPath = path ? path.join(cacheDir, "korev_diagnostics.json") : "korev_diagnostics.json";
+
+        // Host data may arrive synchronously (tests) or as a promise (Premiere).
+        var syncHostData = hostData || null;
+        var hostPromise = null;
+        if (!syncHostData && global.CepBridge && global.CepBridge.callHost) {
+            try {
+                var hostRes = global.CepBridge.callHost("getDiagnostics", []);
+                if (hostRes && typeof hostRes.then === "function") {
+                    hostPromise = hostRes;
+                } else if (hostRes) {
+                    syncHostData = hostRes.data ? hostRes.data : hostRes;
+                }
+            } catch (e) {}
+        }
+
+        var bundle = buildDiagnosticsBundle(syncHostData);
+        writeDiagnosticsBundle(outPath, bundle);
+
+        if (hostPromise) {
+            hostPromise.then(function (res) {
+                var resolved = (res && res.data) ? res.data : res;
+                writeDiagnosticsBundle(outPath, buildDiagnosticsBundle(resolved));
+            }).catch(function () {});
+        }
+
+        setFooter("บันทึกข้อมูลวินิจฉัยไว้ที่: " + outPath);
+        if (global.GlassUI && global.GlassUI.showToast) {
+            global.GlassUI.showToast({
+                type: "info",
+                title: "ส่งออกข้อมูลวินิจฉัยแล้ว",
+                message: outPath,
+                durationMs: 7000
+            });
+        }
+        return outPath;
+    }
+
     function runAutoFixSequence(seqKey) {
         var spec = getSeqTargetSpec();
         seqAutoFix.busy = true;
@@ -2037,6 +2162,9 @@
         if ($("btnClearSeqRepairLog")) {
             $("btnClearSeqRepairLog").addEventListener("click", requestClearSeqRepairLog);
         }
+        if ($("btnExportDiagnostics")) {
+            $("btnExportDiagnostics").addEventListener("click", exportDiagnosticsBundle);
+        }
         if ($("seqRepairLogList")) {
             $("seqRepairLogList").addEventListener("click", function (ev) {
                 var target = ev && ev.target;
@@ -2178,7 +2306,15 @@
             storageKey: SEQ_REPAIR_LOG_KEY,
             render: renderSeqRepairLog,
             clear: clearSeqRepairLog,
-            requestClear: requestClearSeqRepairLog
+            requestClear: requestClearSeqRepairLog,
+            undoLast: undoLastSeqRepair,
+            normalizeCue: normalizeSubtitleCue
+        },
+        diagnostics: {
+            build: buildDiagnosticsBundle,
+            export: exportDiagnosticsBundle,
+            bundle: buildDiagnosticsBundle,
+            lastPath: ""
         }
     };
 }(window));
