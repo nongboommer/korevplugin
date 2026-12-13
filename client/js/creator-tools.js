@@ -350,12 +350,22 @@
     function runFastCutFit() {
         var target = Math.max(1, Number($("numFastCutTargetSec") ? $("numFastCutTargetSec").value : 29) || 29);
         var ripple = $("chkFastCutRipple") ? $("chkFastCutRipple").checked : true;
+        var mode = $("selFastCutMode") ? $("selFastCutMode").value : "uniform";
+        var keepUnder = Number($("numFastCutKeepUnder") ? $("numFastCutKeepUnder").value : 1.5) || 1.5;
+        var speedRamp = $("chkFastCutSpeedRamp") ? $("chkFastCutSpeedRamp").checked : false;
         var btn = $("btnApplyFastCut");
         if (btn) { btn.disabled = true; }
 
-        global.CepBridge.callHost("applyFastCutFitDuration", [
+        var hostFn = (mode === "perclip") ? "applyFastCutPerClip" : "applyFastCutFitDuration";
+        var opts = { rippleCloseGaps: ripple, forceStretch: false };
+        if (mode === "perclip") {
+            opts.keepUnderSec = keepUnder;
+            opts.speedRamp = speedRamp;
+        }
+
+        global.CepBridge.callHost(hostFn, [
             target,
-            { rippleCloseGaps: ripple, forceStretch: false }
+            opts
         ]).then(function (out) {
             if (out.skipped) {
                 var skipMsg = "คลิปที่เลือกยาว " + fmtClock(out.originalDuration) + " (ต่ำกว่า " + fmtClock(target) + " อยู่แล้ว)";
@@ -364,7 +374,13 @@
                     global.GlassUI.showToast({ type: "info", title: "ไม่ต้องเร่งความเร็ว", message: skipMsg });
                 }
             } else {
-                var okMsg = "Fast Cut สำเร็จ " + out.spedUpCount + " คลิป (" + fmtClock(out.originalDuration) + " → " + fmtClock(out.estimatedDuration) + " @ " + out.speedPct + "%)";
+                var okMsg;
+                if (out.mode === "per_clip" && out.perClip) {
+                    var speeds = out.perClip.map(function (pc) { return pc.name + " " + pc.speedPct + "%"; }).join(", ");
+                    okMsg = "Fast Cut (Per-clip) " + out.spedUpCount + " คลิป (" + fmtClock(out.originalDuration) + " → " + fmtClock(out.estimatedDuration) + ") " + speeds;
+                } else {
+                    okMsg = "Fast Cut สำเร็จ " + out.spedUpCount + " คลิป (" + fmtClock(out.originalDuration) + " → " + fmtClock(out.estimatedDuration) + " @ " + out.speedPct + "%)";
+                }
                 deps.setFooter(okMsg);
                 if (global.GlassUI && global.GlassUI.showToast) {
                     global.GlassUI.showToast({ type: "success", title: "⚡ Fast Cut สำเร็จ!", message: okMsg });
@@ -396,6 +412,12 @@
         }
         if ($("numFastCutTargetSec")) {
             $("numFastCutTargetSec").addEventListener("input", updateFastCutPreview);
+        }
+        if ($("selFastCutMode")) {
+            $("selFastCutMode").addEventListener("change", updateFastCutPreview);
+        }
+        if ($("numFastCutKeepUnder")) {
+            $("numFastCutKeepUnder").addEventListener("input", updateFastCutPreview);
         }
         if ($("fastCutPresetPills")) {
             $("fastCutPresetPills").addEventListener("click", function (ev) {

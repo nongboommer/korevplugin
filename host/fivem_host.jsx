@@ -2414,6 +2414,197 @@ $._QOREX = (function () {
         });
     }
 
+    function applyFastCutPerClip(targetSec, optionsJson) {
+        var ctx = getActiveSeqOrFail();
+        if (ctx.err) {
+            return fail(ctx.err);
+        }
+        var seq = ctx.seq;
+        var target = Math.max(1.0, Math.min(3600.0, parseFloat(targetSec || 29.0)));
+        var opts = JSON.parse(optionsJson || "{}");
+        var threshold = parseFloat(opts.keepUnderSec !== undefined ? opts.keepUnderSec : 1.5);
+        if (isNaN(threshold) || threshold < 0) { threshold = 1.5; }
+        var speedRamp = Boolean(opts.speedRamp);
+        var rippleEdit = opts.rippleCloseGaps !== false;
+
+        var items = _collectSelectedTimelineClips(seq);
+        if (items.length === 0) {
+            return fail("กรุณาคลิกเลือกคลิปใน Timeline ก่อนกด Fast Cut ครับ");
+        }
+
+        var totalDur = 0;
+        for (var i = 0; i < items.length; i++) {
+            totalDur += items[i].duration;
+        }
+        if (totalDur <= 0.05) {
+            return fail("ความยาวคลิปที่เลือกสั้นเกินไป");
+        }
+        if (totalDur <= target) {
+            return ok({
+                skipped: true,
+                reason: "short_enough",
+                clipCount: items.length,
+                originalDuration: Math.round(totalDur * 100) / 100,
+                targetDuration: target,
+                perClip: []
+            });
+        }
+
+        // Split into keep (short) and compress (long) groups
+        var keepItems = [];
+        var compressItems = [];
+        var keepTotal = 0;
+        var compressTotal = 0;
+        for (var k = 0; k < items.length; k++) {
+            if (items[k].duration <= threshold) {
+                keepItems.push(items[k]);
+                keepTotal += items[k].duration;
+            } else {
+                compressItems.push(items[k]);
+                compressTotal += items[k].duration;
+            }
+        }
+        // If nothing to compress, fall back to uniform speed on all clips
+        if (compressItems.length === 0) {
+            compressItems = items.slice();
+            compressTotal = totalDur;
+            keepItems = [];
+            keepTotal = 0;
+        }
+
+        var budgetForCompress = target - keepTotal;
+        if (budgetForCompress < 0.1) { budgetForCompress = 0.1; }
+
+        // Compute per-clip speed for compress group
+        var perClip = [];
+        for (var c = 0; c < compressItems.length; c++) {
+            var ci = compressItems[c];
+            var allocated = budgetForCompress * (ci.duration / compressTotal);
+            if (allocated < 0.05) { allocated = 0.05; }
+            var speedMult = ci.duration / allocated;
+            if (speedMult < 0.1) { speedMult = 0.1; }
+            if (speedMult > 100.0) { speedMult = 100.0; }
+            perClip.push({ item: ci, speed: speedMult });
+        }
+
+        app.enableQE();
+        var qeSeq = qe.project.getActiveSequence();
+        if (!qeSeq) {
+            return fail("ไม่สามารถเข้าถึง QE ActiveSequence สำหรับปรับความเร็วได้");
+        }
+
+        // Process right-to-left
+        var sorted = perClip.slice().sort(function (a, b) { return b.item.start - a.item.start; });
+        var applied = 0;
+        var results = [];
+        for (var p = 0; p < sorted.length; p++) {
+            var entry = sorted[p];
+            var it = entry.item;
+            var speedMult = entry.speed;
+            var didSet = false;
+            try {
+                var qeTrack = (it.mediaType === "audio")
+                    ? qeSeq.getAudioTrackAt(it.trackIndex)
+                    : qeSeq.getVideoTrackAt(it.trackIndex);
+                if (qeTrack) {
+                    var bestItem = null;
+                    var bestDiff = 0.12;
+                    for (var q = qeTrack.numItems - 1; q >= 0; q--) {
+                        var qItem = qeTrack.getItemAt(q);
+                        if (qItem && qItem.start && qItem.end) {
+                            var diff = Math.abs(qItem.start.secs - it.start) + Math.abs(qItem.end.secs - it.end);
+                            if (diff < bestDiff) {
+                                bestDiff = diff;
+                                bestItem = qItem;
+                            }
+                        }
+                    }
+                    if (bestItem && bestItem.setSpeed) {
+                        bestItem.setSpeed(speedMult, "", rippleEdit, false, false);
+                        didSet = true;
+                    }
+                }
+            } catch (qeSpdErr) {}
+
+            if (!didSet && it.clip) {
+                try {
+                    var trComp = findComponent(it.clip, "Time Remapping");
+                    var spdProp = findProperty(trComp, "Speed");
+                    if (spdProp && spdProp.setValue) {
+                        spdProp.setValue(speedMult * 100.0, true);
+                        didSet = true;
+                    }
+                } catch (fbErr) {}
+            }
+
+            // Optional Speed Ramp via Time Remapping keyframes
+            if (didSet && speedRamp && it.clip) {
+                try {
+                    var trC = findComponent(it.clip, "Time Remapping");
+                    var spP = findProperty(trC, "Speed");
+                    if (spP && spP.addKey) {
+                        var fps = getSequenceFps(seq);
+                        var frameDur = 1.0 / fps;
+                        var t0 = it.start;
+                        var rampFrames = 6 * frameDur;
+                        setKeySafe(spP, t0, 100, true);
+                        setKeySafe(spP, t0 + rampFrames, speedMult * 100.0, true);
+                        setKeySafe(spP, t0 + it.duration - rampFrames, speedMult * 100.0, true);
+                        setKeySafe(spP, t0 + it.duration, 100, true);
+                    }
+                } catch (rampErr) {}
+            }
+
+            if (didSet) {
+                applied++;
+            }
+            results.push({
+                name: it.name,
+                mediaType: it.mediaType,
+                trackIndex: it.trackIndex,
+                originalDur: Math.round(it.duration * 100) / 100,
+                newDur: Math.round((it.duration / speedMult) * 100) / 100,
+                speedPct: Math.round(speedMult * 1000) / 10,
+                applied: didSet
+            });
+        }
+
+        if (applied === 0) {
+            return fail("ไม่สามารถปรับความเร็วคลิปที่เลือกได้ (ตรวจสอบว่าไม่ได้ Lock Track)");
+        }
+
+        // Keep clips stay at 1.0x (report them too)
+        for (var k2 = 0; k2 < keepItems.length; k2++) {
+            results.push({
+                name: keepItems[k2].name,
+                mediaType: keepItems[k2].mediaType,
+                trackIndex: keepItems[k2].trackIndex,
+                originalDur: Math.round(keepItems[k2].duration * 100) / 100,
+                newDur: Math.round(keepItems[k2].duration * 100) / 100,
+                speedPct: 100,
+                applied: true,
+                kept: true
+            });
+        }
+
+        var estimatedTotal = keepTotal;
+        for (var e = 0; e < perClip.length; e++) {
+            estimatedTotal += perClip[e].item.duration / perClip[e].speed;
+        }
+
+        return ok({
+            skipped: false,
+            mode: "per_clip",
+            clipCount: items.length,
+            spedUpCount: applied,
+            keptCount: keepItems.length,
+            originalDuration: Math.round(totalDur * 100) / 100,
+            targetDuration: target,
+            estimatedDuration: Math.round(estimatedTotal * 100) / 100,
+            perClip: results
+        });
+    }
+
     function _normPath(p) {
         return String(p || "").replace(/\\/g, "/").toLowerCase();
     }
@@ -3224,6 +3415,7 @@ $._QOREX = (function () {
         applyFastForwardTravel: applyFastForwardTravel,
         getSelectedClipsInfo: getSelectedClipsInfo,
         applyFastCutFitDuration: applyFastCutFitDuration,
+        applyFastCutPerClip: applyFastCutPerClip,
         attachProxyToMedia: attachProxyToMedia,
         applyCensorBeeps: applyCensorBeeps,
         applyParsedPrfpset: applyParsedPrfpset,

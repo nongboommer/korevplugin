@@ -472,6 +472,14 @@ function runHostTests() {
     assert.strictEqual(cenRes.ok, true);
     assert.strictEqual(cenRes.data.beepCount, 1);
 
+    // 11b. Fast Cut Per-clip Speed Mode (smoke)
+    env.context.app.project.activeSequence = env.mockSeq;
+    const fcPerClipRes = JSON.parse(api.applyFastCutPerClip(10, JSON.stringify({ keepUnderSec: 1.5, speedRamp: false })));
+    assert.strictEqual(fcPerClipRes.ok, true, fcPerClipRes.error);
+    assert.strictEqual(fcPerClipRes.data.mode, "per_clip");
+    assert(fcPerClipRes.data.spedUpCount >= 1, "Per-clip Fast Cut should speed up at least one clip");
+    assert(Array.isArray(fcPerClipRes.data.perClip), "Per-clip result should include perClip array");
+
     // 12. Parsed .prfpset Injection + Sapphire Native Fallback
     const psetPayload = {
         name: "Test Shake + Transform",
