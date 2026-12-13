@@ -558,6 +558,13 @@
                         <span>Ripple เลื่อนคลิปต่อชิดกันอัตโนมัติ (ไม่ทิ้งช่องว่างดำ)</span>
                     </label>
                     <button type="button" id="btnApplyFastCut" class="btn-primary full-w">⚡ Fast Cut เร่งความเร็วให้ต่ำกว่าเป้า</button>
+                    <div style="margin-top:8px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <span class="muted" style="font-size:12px;">ประวัติ Fast Cut (ย้อนกลับได้)</span>
+                            <button type="button" id="btnClearFastCutUndoLog" class="btn-xs btn-glass">ล้าง</button>
+                        </div>
+                        <ul id="fastCutUndoLogList" style="margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.5;"></ul>
+                    </div>
                 </div>
 
                 <div class="card glass-card">

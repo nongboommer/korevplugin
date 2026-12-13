@@ -396,7 +396,163 @@
 
     var lastFastCutUndoClips = null;
 
+    /* ---------------- FAST CUT UNDO HISTORY ---------------- */
+    var FAST_CUT_UNDO_LOG_MAX = 8;
+    var FAST_CUT_UNDO_LOG_KEY = "korev_fastcut_undo_log";
+    var fastCutUndoLog = [];
+    var fastCutUndoLogLoaded = false;
+
+    function fastCutUndoStorage() {
+        try { return global.localStorage || null; } catch (e) { return null; }
+    }
+
+    function loadFastCutUndoLog() {
+        if (fastCutUndoLogLoaded) { return; }
+        fastCutUndoLogLoaded = true;
+        var store = fastCutUndoStorage();
+        if (!store) { return; }
+        var raw = null;
+        try { raw = store.getItem(FAST_CUT_UNDO_LOG_KEY); } catch (e) { return; }
+        if (!raw) { return; }
+        var saved = null;
+        try { saved = JSON.parse(raw); } catch (e) { return; }
+        if (!saved || !saved.length) { return; }
+        var kept = [];
+        for (var i = 0; i < saved.length && kept.length < FAST_CUT_UNDO_LOG_MAX; i++) {
+            var item = saved[i];
+            if (!item || !item.clips || !item.clips.length) { continue; }
+            kept.push({
+                day: (typeof item.day === "string") ? item.day : "",
+                time: (typeof item.time === "string") ? item.time : "",
+                mode: (typeof item.mode === "string") ? item.mode : "perclip",
+                report: (typeof item.report === "string") ? item.report : "",
+                clips: item.clips,
+                undone: item.undone === true
+            });
+        }
+        fastCutUndoLog = kept;
+    }
+
+    function saveFastCutUndoLog() {
+        var store = fastCutUndoStorage();
+        if (!store) { return; }
+        try { store.setItem(FAST_CUT_UNDO_LOG_KEY, JSON.stringify(fastCutUndoLog)); } catch (e) {}
+    }
+
+    function escFcText(s) {
+        return String(s === undefined || s === null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function fastCutDayStamp() {
+        var d = new Date();
+        var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+
+    function fastCutClockStamp() {
+        var d = new Date();
+        var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+    }
+
+    function canUndoFastCutEntry(entry) {
+        return !!(entry && entry.clips && entry.clips.length && !entry.undone);
+    }
+
+    function renderFastCutUndoLog() {
+        loadFastCutUndoLog();
+        var list = $("fastCutUndoLogList");
+        if (!list) { return; }
+        if (fastCutUndoLog.length === 0) {
+            list.innerHTML = '<li class="muted">ยังไม่มีประวัติ Fast Cut</li>';
+            return;
+        }
+        var rows = [];
+        for (var i = 0; i < fastCutUndoLog.length; i++) {
+            var entry = fastCutUndoLog[i];
+            var undoBtn = canUndoFastCutEntry(entry)
+                ? ' <button type="button" class="btn-xs btn-glass" data-fcundo="' + i + '">↩ ย้อนกลับ</button>'
+                : (entry.undone ? ' <span class="muted">ย้อนกลับแล้ว</span>' : "");
+            var label = entry.time || "";
+            if (entry.day && entry.day !== fastCutDayStamp()) { label = entry.day + " " + label; }
+            rows.push('<li><strong>' + escFcText(label) + '</strong> · ' + escFcText(entry.report || "Fast Cut") + undoBtn + '</li>');
+        }
+        list.innerHTML = rows.join("");
+    }
+
+    function recordFastCutUndo(out, mode) {
+        if (!out || !out.undoClips || !out.undoClips.length) { return; }
+        loadFastCutUndoLog();
+        var entry = {
+            day: fastCutDayStamp(),
+            time: fastCutClockStamp(),
+            mode: mode || "perclip",
+            report: (out.mode === "per_clip")
+                ? ("Fast Cut Per-clip " + out.spedUpCount + " คลิป (" + (out.originalDuration || 0) + "s → " + (out.estimatedDuration || 0) + "s)")
+                : ("Fast Cut " + out.spedUpCount + " คลิป @ " + (out.speedPct || 100) + "%"),
+            clips: out.undoClips,
+            undone: false
+        };
+        fastCutUndoLog.unshift(entry);
+        if (fastCutUndoLog.length > FAST_CUT_UNDO_LOG_MAX) { fastCutUndoLog.length = FAST_CUT_UNDO_LOG_MAX; }
+        saveFastCutUndoLog();
+        renderFastCutUndoLog();
+        return entry;
+    }
+
+    function undoFastCutEntry(index) {
+        loadFastCutUndoLog();
+        var entry = fastCutUndoLog[index];
+        if (!entry || !entry.clips || !entry.clips.length) { return; }
+        var clips = entry.clips;
+        global.CepBridge.callHost("restoreFastCutSpeeds", [{ clips: clips }]).then(function (out) {
+            entry.undone = true;
+            saveFastCutUndoLog();
+            renderFastCutUndoLog();
+            var msg = "ย้อน Fast Cut แล้ว " + out.restoredCount + " คลิป";
+            deps.setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "success", title: "↩ ย้อนกลับ Fast Cut แล้ว", message: msg });
+            }
+            return refreshFastCutSelection(true);
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "error", title: "ย้อนกลับ Fast Cut ไม่สำเร็จ", message: err.message });
+            }
+        });
+    }
+
+    function clearFastCutUndoLog() {
+        fastCutUndoLog = [];
+        fastCutUndoLogLoaded = true;
+        saveFastCutUndoLog();
+        renderFastCutUndoLog();
+    }
+
     function undoFastCut() {
+        if (!lastFastCutUndoClips || !lastFastCutUndoClips.length) { return; }
+        var clips = lastFastCutUndoClips;
+        lastFastCutUndoClips = null;
+        global.CepBridge.callHost("restoreFastCutSpeeds", [{ clips: clips }]).then(function (out) {
+            var msg = "ย้อน Fast Cut แล้ว " + out.restoredCount + " คลิป";
+            deps.setFooter(msg);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "success", title: "↩ ย้อนกลับ Fast Cut แล้ว", message: msg });
+            }
+            return refreshFastCutSelection(true);
+        }).catch(function (err) {
+            deps.setFooter(err.message, true);
+            if (global.GlassUI && global.GlassUI.showToast) {
+                global.GlassUI.showToast({ type: "error", title: "ย้อนกลับ Fast Cut ไม่สำเร็จ", message: err.message });
+            }
+        });
+    }
+
+    function runFastCutFit() {
         if (!lastFastCutUndoClips || !lastFastCutUndoClips.length) {
             return;
         }
@@ -446,6 +602,7 @@
                 }
             } else {
                 lastFastCutUndoClips = (out.undoClips && out.undoClips.length) ? out.undoClips : null;
+                recordFastCutUndo(out, mode);
                 var okMsg;
                 if (out.mode === "per_clip" && out.perClip) {
                     var speeds = out.perClip.map(function (pc) { return pc.name + " " + pc.speedPct + "%"; }).join(", ");
@@ -486,6 +643,32 @@
         if ($("btnApplyFastCut")) {
             $("btnApplyFastCut").addEventListener("click", runFastCutFit);
         }
+        if ($("btnClearFastCutUndoLog")) {
+            $("btnClearFastCutUndoLog").addEventListener("click", function () {
+                if (global.GlassUI && global.GlassUI.showToast) {
+                    global.GlassUI.showToast({
+                        type: "warn",
+                        title: "ล้างประวัติ Fast Cut?",
+                        message: "ต้องการล้างประวัติ Fast Cut ทั้งหมด?",
+                        actions: [
+                            { label: "ล้าง", variant: "btn-neg", onClick: clearFastCutUndoLog },
+                            { label: "ยกเลิก" }
+                        ]
+                    });
+                } else {
+                    clearFastCutUndoLog();
+                }
+            });
+        }
+        if ($("fastCutUndoLogList")) {
+            $("fastCutUndoLogList").addEventListener("click", function (ev) {
+                var target = ev && ev.target;
+                var btn = target && target.closest ? target.closest("[data-fcundo]") : null;
+                if (!btn) { return; }
+                undoFastCutEntry(parseInt(btn.getAttribute("data-fcundo"), 10));
+            });
+        }
+        renderFastCutUndoLog();
         if ($("numFastCutTargetSec")) {
             $("numFastCutTargetSec").addEventListener("input", updateFastCutPreview);
         }

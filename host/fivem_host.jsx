@@ -2327,6 +2327,32 @@ $._QOREX = (function () {
         if (totalDur <= 0.05) {
             return fail("ความยาวคลิปที่เลือกสั้นเกินไป");
         }
+        // Snapshot each clip's speed before any change, so the apply can be undone.
+        var undoClips = [];
+        for (var u = 0; u < items.length; u++) {
+            var sp = _snapshotClipSpeed(items[u]);
+            var clipIndex = -1;
+            try {
+                var snapTrackList = (items[u].mediaType === "audio") ? seq.audioTracks : seq.videoTracks;
+                var snapTrack = snapTrackList ? snapTrackList[items[u].trackIndex] : null;
+                if (snapTrack && snapTrack.clips) {
+                    for (var si = 0; si < snapTrack.clips.numItems; si++) {
+                        if (snapTrack.clips[si] === items[u].clip) { clipIndex = si; break; }
+                    }
+                }
+            } catch (idxErr) {}
+            undoClips.push({
+                name: items[u].name,
+                mediaType: items[u].mediaType,
+                trackIndex: items[u].trackIndex,
+                clipIndex: clipIndex,
+                start: items[u].start,
+                end: items[u].end,
+                speedMult: sp,
+                speedPct: Math.round(sp * 1000) / 10
+            });
+        }
+
         if (totalDur <= target && !forceStretch) {
             return ok({
                 skipped: true,
@@ -2335,7 +2361,8 @@ $._QOREX = (function () {
                 originalDuration: Math.round(totalDur * 100) / 100,
                 targetDuration: target,
                 speedMultiplier: 1.0,
-                speedPct: 100
+                speedPct: 100,
+                undoClips: []
             });
         }
 
@@ -2410,7 +2437,8 @@ $._QOREX = (function () {
             estimatedDuration: Math.round((totalDur / speedMult) * 100) / 100,
             speedMultiplier: Math.round(speedMult * 100) / 100,
             speedPct: speedPct,
-            rippleEdit: rippleEdit
+            rippleEdit: rippleEdit,
+            undoClips: undoClips
         });
     }
 
@@ -2684,35 +2712,15 @@ $._QOREX = (function () {
             var trackList = (mediaType === "audio") ? seq.audioTracks : seq.videoTracks;
             var track = (trackList && trackList[trackIndex]) ? trackList[trackIndex] : null;
             var bestClip = null;
-            // Prefer the exact clip index captured before apply.
-            if (track && track.clips && typeof entry.clipIndex === "number" && entry.clipIndex >= 0 && entry.clipIndex < track.clips.numItems) {
-                bestClip = track.clips[entry.clipIndex];
-            }
-            if (!bestClip && track && track.clips) {
-                // Fall back to name match, then closest original start.
-                var candidates = [];
-                for (var ci = 0; ci < track.clips.numItems; ci++) {
-                    var c = track.clips[ci];
-                    if (!c) { continue; }
-                    if (!entry.name || c.name === entry.name) {
-                        candidates.push(c);
+            if (track && track.clips) {
+                if (typeof entry.clipIndex === "number" && entry.clipIndex >= 0 && entry.clipIndex < track.clips.numItems) {
+                    bestClip = track.clips[entry.clipIndex];
+                } else {
+                    for (var ci = 0; ci < track.clips.numItems; ci++) {
+                        var c = track.clips[ci];
+                        if (c && (!entry.name || c.name === entry.name)) { bestClip = c; break; }
                     }
-                }
-                if (candidates.length === 0) {
-                    for (var ci2 = 0; ci2 < track.clips.numItems; ci2++) {
-                        if (track.clips[ci2]) { candidates.push(track.clips[ci2]); }
-                    }
-                }
-                if (candidates.length > 0) {
-                    bestClip = candidates[0];
-                    var bestDiff = Infinity;
-                    for (var ck = 0; ck < candidates.length; ck++) {
-                        var cd = Math.abs((candidates[ck].start ? candidates[ck].start.seconds : 0) - (entry.start || 0));
-                        if (cd < bestDiff) {
-                            bestDiff = cd;
-                            bestClip = candidates[ck];
-                        }
-                    }
+                    if (!bestClip && track.clips.numItems > 0) { bestClip = track.clips[0]; }
                 }
             }
 
@@ -2721,38 +2729,18 @@ $._QOREX = (function () {
                 : qeSeq.getVideoTrackAt(trackIndex);
             var bestItem = null;
             if (qeTrack) {
-                // Prefer the qe item at the same index as the clip.
                 if (typeof entry.clipIndex === "number" && entry.clipIndex >= 0 && entry.clipIndex < qeTrack.numItems) {
                     var qi0 = qeTrack.getItemAt(entry.clipIndex);
-                    if (qi0) { bestItem = qi0; }
-                }
-                // Verify name; otherwise search by current start of bestClip.
-                if (bestItem && entry.name && bestItem.name !== entry.name) {
-                    bestItem = null;
+                    if (qi0 && (!entry.name || qi0.name === entry.name)) { bestItem = qi0; }
                 }
                 if (!bestItem) {
-                    var matchStart = bestClip && bestClip.start ? bestClip.start.seconds : (entry.start || 0);
-                    // Prefer exact name match
                     for (var q = qeTrack.numItems - 1; q >= 0; q--) {
                         var qi = qeTrack.getItemAt(q);
-                        if (qi && entry.name && qi.name === entry.name) {
-                            bestItem = qi;
-                            break;
-                        }
+                        if (qi && entry.name && qi.name === entry.name) { bestItem = qi; break; }
                     }
-                    if (!bestItem) {
-                        var bestQDiff = Infinity;
-                        for (var q2 = qeTrack.numItems - 1; q2 >= 0; q2--) {
-                            var qj = qeTrack.getItemAt(q2);
-                            if (qj && qj.start && qj.end) {
-                                var diff = Math.abs(qj.start.secs - matchStart) + Math.abs(qj.end.secs - (bestClip && bestClip.end ? bestClip.end.seconds : (entry.end || 0)));
-                                if (diff < bestQDiff) {
-                                    bestQDiff = diff;
-                                    bestItem = qj;
-                                }
-                            }
-                        }
-                    }
+                }
+                if (!bestItem && qeTrack.numItems > 0) {
+                    bestItem = qeTrack.getItemAt(0);
                 }
             }
 
