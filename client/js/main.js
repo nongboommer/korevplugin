@@ -1796,4 +1796,11 @@
             });
         }
     });
+    // Read-only handle for tests and future panels: one list, one matcher.
+    global.SeqPresetCatalog = {
+        presets: KOREV_SEQ_PRESETS,
+        order: KOREV_SEQ_PRESET_ORDER,
+        defaultId: SEQ_PRESET_DEFAULT,
+        findMatching: findMatchingSeqPreset
+    };
 }(window));

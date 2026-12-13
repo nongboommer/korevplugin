@@ -751,6 +751,35 @@ function runProjectConsistencyTests() {
     assert(html.includes('<script src="js/job-queue.js"></script>'), "Missing job-queue.js script tag in client/index.html");
     assert(html.includes('<script src="js/perf-manager.js"></script>'), "Missing perf-manager.js script tag in client/index.html");
 
+    // KoreV preset matching helper in client/js/main.js
+    const mainSandbox = {
+        console,
+        document: {
+            addEventListener: () => {},
+            getElementById: () => null,
+            querySelectorAll: () => []
+        },
+        localStorage: { getItem: () => null, setItem: () => {} }
+    };
+    mainSandbox.window = mainSandbox;
+    vm.runInNewContext(mainJs, mainSandbox);
+    const catalog = mainSandbox.SeqPresetCatalog;
+    assert(catalog && typeof catalog.findMatching === "function", "main.js must expose SeqPresetCatalog.findMatching");
+    const seqMatch = catalog.findMatching({ width: 2560, height: 1440, fps: 60, sequenceName: "Test" });
+    assert(seqMatch, "2560x1440 @ 60fps must match a KoreV preset");
+    assert.strictEqual(seqMatch.label, "KoreV 2K 60fps", `Expected KoreV 2K 60fps, got ${seqMatch.label}`);
+    assert.strictEqual(
+        catalog.findMatching({ width: 2560, height: 1440, fps: 50, sequenceName: "Test" }),
+        null,
+        "A different fps must not match"
+    );
+    assert.strictEqual(
+        catalog.findMatching({ width: 1920, height: 1440, fps: 60, sequenceName: "Test" }),
+        null,
+        "A different size must not match"
+    );
+    assert.strictEqual(catalog.findMatching(null), null, "A missing context must not match");
+
     // Panel repair flow: the in-place choice must only touch the audio clock
     assert(mainJs.includes('callHost("repairAudioClockOnly"'), "In-place repair must call repairAudioClockOnly");
     assert(
