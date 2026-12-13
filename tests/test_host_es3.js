@@ -779,6 +779,12 @@ function runProjectConsistencyTests() {
         "A different size must not match"
     );
     assert.strictEqual(catalog.findMatching(null), null, "A missing context must not match");
+    assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 48000 }), "48 kHz ปกติ");
+    assert.strictEqual(catalog.clockLabel({ audioSampleRateHz: 44100 }), "44 kHz ปกติ");
+    assert(
+        catalog.clockLabel({ audioSampleRateHz: 0, audioClockInvalid: true }).indexOf("ผิดปกติ") >= 0,
+        "A broken clock must say it is broken"
+    );
 
     // Panel repair flow: the in-place choice must only touch the audio clock
     assert(mainJs.includes('callHost("repairAudioClockOnly"'), "In-place repair must call repairAudioClockOnly");

@@ -1238,6 +1238,12 @@
         return null;
     }
 
+    function seqClockLabel(ctx) {
+        if (ctx && ctx.audioClockInvalid) { return "⚠ Audio Clock ผิดปกติ"; }
+        var hz = (ctx && ctx.audioSampleRateHz) ? ctx.audioSampleRateHz : 48000;
+        return Math.round(hz / 1000) + " kHz ปกติ";
+    }
+
     function renderSeqMatchBadge(ctx) {
         var badge = $("seqPresetBadge");
         if (!badge) { return; }
@@ -1247,14 +1253,18 @@
             return;
         }
         var dims = (ctx.width || 0) + "×" + (ctx.height || 0) + " @ " + Math.round(ctx.fps || 0) + "fps";
+        var clock = seqClockLabel(ctx);
         var match = findMatchingSeqPreset(ctx);
         if (match) {
-            badge.textContent = "ตรงกับ " + match.label;
-            badge.title = "Sequence นี้ตรงกับพรีเซ็ต " + match.label + " — " + dims;
+            badge.textContent = "ตรงกับ " + match.label + " · " + clock;
+            badge.title = "Sequence นี้ตรงกับพรีเซ็ต " + match.label + " — " + dims + " · " + clock;
         } else {
-            badge.textContent = "ไม่ตรงพรีเซ็ต KoreV · " + dims;
-            badge.title = "Sequence นี้ไม่ตรงกับพรีเซ็ต KoreV ตัวใดเลย — เลือกพรีเซ็ตแล้วกด 'ใช้พรีเซ็ต KoreV' เพื่อปรับ";
+            badge.textContent = "ไม่ตรงพรีเซ็ต KoreV · " + dims + " · " + clock;
+            badge.title = ctx.audioClockInvalid
+                ? "Sequence นี้ไม่ตรงพรีเซ็ต KoreV ตัวใดเลย และ Audio Clock ผิดปกติ — ซ่อมก่อนหรือเลือกพรีเซ็ตแล้วกด 'ใช้พรีเซ็ต KoreV'"
+                : "Sequence นี้ไม่ตรงกับพรีเซ็ต KoreV ตัวใดเลย — เลือกพรีเซ็ตแล้วกด 'ใช้พรีเซ็ต KoreV' เพื่อปรับ";
         }
+        badge.className = ctx.audioClockInvalid ? "chip chip-warn" : "chip chip-ai";
     }
 
     function updateSeqSetupUi() {
@@ -1801,6 +1811,7 @@
         presets: KOREV_SEQ_PRESETS,
         order: KOREV_SEQ_PRESET_ORDER,
         defaultId: SEQ_PRESET_DEFAULT,
-        findMatching: findMatchingSeqPreset
+        findMatching: findMatchingSeqPreset,
+        clockLabel: seqClockLabel
     };
 }(window));
