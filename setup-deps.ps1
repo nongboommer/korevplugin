@@ -31,7 +31,7 @@ function Invoke-Checked {
     }
 }
 
-Write-Host "=== QoreX Plugin - Portable AI & FFmpeg Setup ===" -ForegroundColor Cyan
+Write-Host "=== KoreV Tools - Portable AI & FFmpeg Setup ===" -ForegroundColor Cyan
 
 # 1. Portable FFmpeg & FFprobe
 $FfmpegExe = Join-Path $BinDir "ffmpeg.exe"
@@ -103,4 +103,4 @@ try {
 }
 
 Write-Host ""
-Write-Host "Setup complete! Open Premiere Pro 2026 -> Window -> Extensions -> QoreX Plugin." -ForegroundColor Green
+Write-Host "Setup complete! Open Premiere Pro 2026 -> Window -> Extensions -> KoreV Tools." -ForegroundColor Green

@@ -720,13 +720,15 @@ function runProjectConsistencyTests() {
     // Validate manifest references exist and QoreX branding
     const manifest = fs.readFileSync(path.join(ROOT, "CSXS", "manifest.xml"), "utf8");
     assert(manifest.includes("com.qorex.plugin"), "Manifest must use com.qorex.plugin bundle ID");
-    assert(manifest.includes("<Menu>QoreX Plugin</Menu>"), "Manifest menu must be QoreX Plugin");
+    assert(manifest.includes("<Menu>KoreV Tools</Menu>"), "Manifest menu must be KoreV Tools");
     assert(manifest.includes("./client/index.html"), "Manifest must reference ./client/index.html");
     assert(manifest.includes("./host/fivem_host.jsx"), "Manifest must reference ./host/fivem_host.jsx");
     assert(manifest.includes("--enable-nodejs"), "Manifest must enable Node.js");
 
     // Verify all $("id") references across all client JS controllers exist in index.html
     const html = fs.readFileSync(path.join(ROOT, "client", "index.html"), "utf8");
+    assert(html.includes('<strong class="brand-name">KoreV Tools</strong>'), "Panel brand name must be KoreV Tools");
+    assert(html.includes("<title>KoreV Tools</title>"), "Panel title must be KoreV Tools");
     const mainJs = fs.readFileSync(path.join(ROOT, "client", "js", "main.js"), "utf8");
     const killJs = fs.readFileSync(path.join(ROOT, "client", "js", "kill-scanner.js"), "utf8");
     const psetJs = fs.readFileSync(path.join(ROOT, "client", "js", "prfpset-browser.js"), "utf8");

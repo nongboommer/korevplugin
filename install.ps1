@@ -11,7 +11,7 @@ $CepExtensionsDir = Join-Path $env:APPDATA "Adobe\CEP\extensions"
 $TargetPath = Join-Path $CepExtensionsDir "QoreXPlugin"
 $LegacyPath = Join-Path $CepExtensionsDir "FiveMEditAssistant"
 
-Write-Host "=== QoreX Plugin - Premiere Pro 2026 Installer ===" -ForegroundColor Cyan
+Write-Host "=== KoreV Tools - Premiere Pro 2026 Installer ===" -ForegroundColor Cyan
 
 # Enable PlayerDebugMode across CSXS versions used by Premiere Pro 2020-2026+
 $CsxsVersions = @("CSXS.10", "CSXS.11", "CSXS.12")
@@ -67,7 +67,7 @@ if (Test-Path $TargetPath) {
 
 if ($Copy) {
     Copy-Item -Path $ProjectRoot -Destination $TargetPath -Recurse -Force
-    Write-Host "[OK] Copied QoreX Plugin to $TargetPath" -ForegroundColor Green
+    Write-Host "[OK] Copied KoreV Tools to $TargetPath" -ForegroundColor Green
 } else {
     New-Item -ItemType Junction -Path $TargetPath -Target $ProjectRoot | Out-Null
     Write-Host "[OK] Linked (Junction) $TargetPath -> $ProjectRoot" -ForegroundColor Green
@@ -76,4 +76,4 @@ if ($Copy) {
 Write-Host ""
 Write-Host "Installation complete!" -ForegroundColor Cyan
 Write-Host "Next step: Run .\setup-deps.ps1 if AI Engine is not installed yet." -ForegroundColor White
-Write-Host "Then open Premiere Pro 2026 -> Window -> Extensions -> QoreX Plugin" -ForegroundColor White
+Write-Host "Then open Premiere Pro 2026 -> Window -> Extensions -> KoreV Tools" -ForegroundColor White

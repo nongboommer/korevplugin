@@ -1,6 +1,6 @@
-# QoreX Plugin (Premiere Pro 2026 CEP AI Assistant)
+# KoreV Tools (Premiere Pro 2026 CEP AI Assistant)
 
-**QoreX Plugin** — ปลั๊กอินตัวช่วยตัดต่อคลิปเกมแนว FiveM (ตีกัน ไม้พูล / ปากฉลาม / สตอรี่ปืน / Montage / Shorts) สำหรับ **Adobe Premiere Pro 2026** พร้อมระบบ GPU AI Engine (CUDA) และ UI สไตล์ Liquid Glass
+**KoreV Tools** — ปลั๊กอินตัวช่วยตัดต่อคลิปเกมแนว FiveM (ตีกัน ไม้พูล / ปากฉลาม / สตอรี่ปืน / Montage / Shorts) สำหรับ **Adobe Premiere Pro 2026** พร้อมระบบ GPU AI Engine (CUDA) และ UI สไตล์ Liquid Glass
 
 ## คุณสมบัติหลัก
 1. **Cut (Auto-Cut Silence & Action-Keep + Highlight Detection)**
@@ -33,7 +33,7 @@
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\setup-deps.ps1
    ```
-3. เปิด **Adobe Premiere Pro 2026** แล้วไปที่เมนู `Window > Extensions > QoreX Plugin`
+3. เปิด **Adobe Premiere Pro 2026** แล้วไปที่เมนู `Window > Extensions > KoreV Tools`
 
 ## โครงสร้างโปรเจกต์
 - `CSXS/manifest.xml` — CEP Extension manifest (`PPRO`, Node.js enabled)

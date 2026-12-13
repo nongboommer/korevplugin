@@ -2,7 +2,7 @@
 <ExtensionManifest Version="7.0"
     ExtensionBundleId="com.qorex.plugin"
     ExtensionBundleVersion="1.0.0"
-    ExtensionBundleName="QoreX Plugin"
+    ExtensionBundleName="KoreV Tools"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     <Author>QoreX Studio</Author>
     <ExtensionList>
@@ -38,7 +38,7 @@
                 </Lifecycle>
                 <UI>
                     <Type>Panel</Type>
-                    <Menu>QoreX Plugin</Menu>
+                    <Menu>KoreV Tools</Menu>
                     <Geometry>
                         <Size>
                             <Height>760</Height>
